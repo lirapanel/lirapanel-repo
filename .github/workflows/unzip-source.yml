@@ -1,0 +1,29 @@
+name: Unzip source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect zip contents
+        run: |
+          python3 - <<'PY'
+          import zipfile, collections
+          z = zipfile.ZipFile('lirapanel-v1.2.1.zip')
+          infos = [i for i in z.infolist() if not i.is_dir()]
+          print('FILES:', len(infos))
+          print('UNCOMPRESSED_MB:', round(sum(i.file_size for i in infos)/1048576, 2))
+          tops = collections.Counter(i.filename.split('/')[0] for i in infos)
+          print('TOP_LEVEL:', tops.most_common(60))
+          print('LARGEST:')
+          for i in sorted(infos, key=lambda x: -x.file_size)[:20]:
+              print(round(i.file_size/1048576, 2), 'MB', i.filename)
+          bad = [i.filename for i in infos if any(p in i.filename.lower() for p in ['.env', '.pem', '.key', 'id_rsa', 'credential', 'secret', '.git/', 'node_modules/', '__macosx'])]
+          print('SUSPICIOUS_OR_BULK:', bad[:60])
+          PY
