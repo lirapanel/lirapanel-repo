@@ -12,7 +12,7 @@
   `docs/INSTALL-COMMAND-BUILDER.md` document the one-command install;
   user-facing "install it with…" hints in the panel/API use the same
   release URL. No installer behaviour, flag or default changes.
-  Version bumped to 1.2.1 everywhere.
+  Version bumped to Lirapanel 1.2.1 everywhere.
 
 ## v1.2.0 — Panel hostname installer flow + success box
 - Installer `--hostname=panel.example.com` (or `--hostname HOST`,
