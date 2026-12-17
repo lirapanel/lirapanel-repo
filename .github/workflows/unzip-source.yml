@@ -12,67 +12,68 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect source zip
+      - name: Extract source zip into repository root
         shell: bash
         run: |
           set -euo pipefail
-          ls -lh lirapanel-github-source.zip
           unzip -tq lirapanel-github-source.zip
           rm -rf /tmp/source-unpacked
           mkdir -p /tmp/source-unpacked
           unzip -q lirapanel-github-source.zip -d /tmp/source-unpacked
-          echo "--- top level ---"
-          find /tmp/source-unpacked -mindepth 1 -maxdepth 2 -print | sort | head -n 200
-          python3 - <<'PY'
-          import hashlib, os, pathlib, subprocess
-          unpacked = pathlib.Path('/tmp/source-unpacked')
-          entries = [p for p in unpacked.iterdir() if p.name != '__MACOSX']
-          root = entries[0] if len(entries) == 1 and entries[0].is_dir() else unpacked
-          print('ROOT:', root)
-          for name in ('VERSION', 'CHANGELOG.md'):
-              p = root / name
-              print(f'--- {name} ---')
-              if p.is_file():
-                  lines = p.read_text(errors='replace').splitlines()
-                  print('\n'.join(lines[:80]))
-              else:
-                  print('MISSING')
-          source = {}
-          for dirpath, dirnames, filenames in os.walk(root):
-              dirnames[:] = [d for d in dirnames if d not in ('.git', '__MACOSX')]
-              for f in filenames:
-                  p = pathlib.Path(dirpath) / f
-                  source[p.relative_to(root).as_posix()] = p
-          tracked = [x for x in subprocess.check_output(['git', 'ls-files'], text=True).splitlines() if x not in ('lirapanel-github-source.zip', '.github/workflows/unzip-source.yml')]
-          print('SOURCE_FILES:', len(source))
-          print('TRACKED_FILES:', len(tracked))
-          only_repo = sorted(set(tracked) - set(source))
-          only_source = sorted(set(source) - set(tracked))
-          print('ONLY_IN_REPO:', len(only_repo))
-          print('\n'.join(only_repo[:300]))
-          print('ONLY_IN_SOURCE:', len(only_source))
-          print('\n'.join(only_source[:300]))
-          def digest(p):
-              return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
-          differing = []
-          for name in sorted(set(tracked) & set(source)):
-              if name.startswith('.github/workflows/'):
-                  continue
-              try:
-                  if digest(name) != digest(source[name]):
-                      differing.append(name)
-              except Exception as e:
-                  differing.append(name + ' ERROR ' + str(e))
-          print('DIFFERING:', len(differing))
-          print('\n'.join(differing[:300]))
-          print('SOURCE_WORKFLOWS:', sorted(x for x in source if x.startswith('.github/workflows/')))
-          ci = source.get('.github/workflows/ci.yml')
-          if ci:
-              print('CI_SAME_AS_REPO:', digest(ci) == digest('.github/workflows/ci.yml'))
-          sensitive = sorted(x for x in source if pathlib.Path(x).name in ('.env', 'id_rsa', 'id_ed25519') or x.endswith(('.pem', '.key')))
-          print('SENSITIVE_NAMES:', sensitive)
-          large = sorted((source[x].stat().st_size, x) for x in source if source[x].stat().st_size > 10_000_000)
-          print('LARGE_FILES:', large)
+          entries=()
+          while IFS= read -r -d '' entry; do
+            [ "$(basename "$entry")" = "__MACOSX" ] || entries+=("$entry")
+          done < <(find /tmp/source-unpacked -mindepth 1 -maxdepth 1 -print0)
+          ROOT=/tmp/source-unpacked
+          if [ "${#entries[@]}" -eq 1 ] && [ -d "${entries[0]}" ]; then
+            ROOT="${entries[0]}"
+          fi
+          echo "ROOT=$ROOT"
+          grep -qx '1.2.3' "$ROOT/VERSION"
+          echo '--- changelog headings before ---'
+          grep '^## ' "$ROOT/CHANGELOG.md" || true
+          echo '--- CI diff (repo vs source) ---'
+          diff -u .github/workflows/ci.yml "$ROOT/.github/workflows/ci.yml" || true
+          echo '--- README refs in source ---'
+          grep -nE 'screenshots|assets/|INSTALL' "$ROOT/README.md" || true
+          echo '--- README refs in repo ---'
+          grep -nE 'screenshots|assets/|INSTALL' README.md || true
+          ROOT="$ROOT" python3 - <<'PY'
+          import os, pathlib, re
+          path = pathlib.Path(os.environ['ROOT']) / 'CHANGELOG.md'
+          lines = path.read_text().splitlines()
+          seen_latest = False
+          out = []
+          for line in lines:
+              if line.startswith('## '):
+                  if not seen_latest:
+                      assert 'v1.2.3' in line, line
+                      if re.search(r'\d{4}-\d{2}-\d{2}', line):
+                          line = re.sub(r'\d{4}-\d{2}-\d{2}', '2026-12-17', line, count=1)
+                      else:
+                          line = re.sub(r'(v1\.2\.3)', r'\1 - 2026-12-17', line, count=1)
+                      seen_latest = True
+                  else:
+                      line = re.sub(r'\s*\(\d{4}-\d{2}-\d{2}\)', '', line)
+                      line = re.sub(r'\s*[-\u2014\u2013]\s*\d{4}-\d{2}-\d{2}', '', line)
+                      line = re.sub(r'\s+\d{4}-\d{2}-\d{2}\s*$', '', line)
+              out.append(line)
+          assert seen_latest
+          path.write_text('\n'.join(out) + '\n')
+          print('--- changelog headings after ---')
+          print('\n'.join(x for x in out if x.startswith('## ')))
           PY
-          echo "--- symlinks ---"
-          find /tmp/source-unpacked -type l -print
+          rsync -a --exclude '.git/' --exclude '.github/workflows/' --exclude '__MACOSX/' "$ROOT"/ ./
+          rm -f lirapanel-github-source.zip
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          echo '--- staged status ---'
+          git status --short
+          git diff --cached --stat
+          if git diff --cached --quiet; then
+            echo 'No changes to commit'
+            exit 1
+          fi
+          git commit -m 'Update source to LiraPanel v1.2.3'
+          git push
