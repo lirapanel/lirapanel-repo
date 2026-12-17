@@ -170,7 +170,7 @@ func TestV9MTLSMainListenerGateAndAdmin(t *testing.T) {
 	if len(revoked) != 1 || revoked[0] != "12345" {
 		t.Fatalf("revoked list: %v", revoked)
 	}
-	// Rotate: files written, no private key in the response.
+	t.Setenv("LIRA_CERT_DIR", certDir); t.Setenv("VELO_CERT_DIR", certDir); t.Setenv("LIRA_DATA_DIR", certDir); t.Setenv("VELO_DATA_DIR", certDir) // Rotate: files written, no private key in the response.
 	code, out = do(t, h, "POST", "/api/v1/system/mtls", token,
 		`{"action":"rotate","hostname":"panel.example.com"}`)
 	if code != 200 {
