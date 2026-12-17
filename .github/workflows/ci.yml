@@ -1,4 +1,7 @@
 name: CI
+env:
+  LIRA_CERT_DIR: /tmp/lirapanel-certs
+  VELO_CERT_DIR: /tmp/lirapanel-certs
 on:
   push:
     branches: [main]
