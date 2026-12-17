@@ -9,7 +9,7 @@ import {
   type Job, type Overview, type PanelRole, type Resource, type Server,
   type SystemMetrics, type UserDashboard, type Website,
 } from "./api";
-import { brand } from "./config/brand";
+import { brand, currentPanelVersion, setRuntimePanelVersion } from "./config/brand";
 import { AccountsPage, WordPressPage } from "./pages-v3";
 import { FtpPage } from "./pages-v4";
 import { RemoteServers, SupportPage } from "./pages-v5";
@@ -326,8 +326,8 @@ function Banner({ msg }: { msg: Msg }) {
 
 // v0.7.0 white-label: runtime branding fetched from the API overrides the
 // build-time brand name/logo text/accent (default is LiraPanel).
-export const runtimeBrand: { name?: string; logoText?: string; loginMessage?: string } = {};
-async function loadRuntimeBranding() {
+export const runtimeBrand: { name?: string; logoText?: string; loginMessage?: string; version?: string } = {};
+async function loadRuntimeBranding(onVersion?: (v: string) => void) {
   try {
     const res = await fetch("/api/v1/branding");
     if (!res.ok) return;
@@ -340,6 +340,11 @@ async function loadRuntimeBranding() {
     if (d.login_message) runtimeBrand.loginMessage = d.login_message;
     if (d.accent_color) document.documentElement.style.setProperty("--lira-accent", d.accent_color);
     if (d.panel_name) document.title = unbrand(d.panel_name);
+    // v1.2.3: one version everywhere — the API reports panel_version
+    // on the public branding endpoint; the UI shows that (validated),
+    // falling back to the build-time brand.version constant.
+    runtimeBrand.version = setRuntimePanelVersion(d.panel_version);
+    onVersion?.(runtimeBrand.version);
   } catch { /* offline/demo: keep build-time brand */ }
 }
 
@@ -349,7 +354,7 @@ function LogoMark() {
   return <img src="/lirapanel-icon.png" alt="" aria-hidden className="h-9 w-9 shrink-0 object-contain" />;
 }
 function Logo({ light = false }: { light?: boolean }) {
-  // rc26 (the project owner): "LiraPanel" with "Web Control" underneath, beside the
+  // rc26 (Salman): "LiraPanel" with "Web Control" underneath, beside the
   // fox icon — no "Community edition" in the logo/sidebar branding.
   return (
     <div className="flex items-center gap-2.5">
@@ -459,6 +464,21 @@ const tableHead = (cols: string[]) => (
   </tr></thead>
 );
 
+/* v1.2.3 deep-link routing: the current page (and optional in-page
+ * section/tab) lives in the URL hash so links are shareable and the
+ * back button works:  #websites:add   #platform-v9/versions
+ * #api/tokens   #cache-backups/schedules
+ * Internal go() targets use "page#section" (e.g. "platform-v9#versions"). */
+function parseHashRoute(): { page: string; section: string } | null {
+  const raw = window.location.hash.replace(/^#\/?/, "");
+  if (!raw || ["login", "webmail", "webmail-login"].includes(raw.toLowerCase())) return null;
+  const [page, ...rest] = raw.split("/");
+  if (!/^[a-z0-9][a-z0-9:_-]*$/i.test(page)) return null;
+  return { page, section: rest.join("/").replace(/[^a-z0-9_-]/gi, "") };
+}
+const hashForRoute = (page: string, section: string) =>
+  `#${page}${section ? `/${section}` : ""}`;
+
 export default function App() {
   const { t, bindUser } = useI18n();
   const navLabel = (n: NavItem): string =>
@@ -466,7 +486,7 @@ export default function App() {
     : n.id === "settings" && n.label.includes("Profile") ? t("nav.settingsProfile")
     : NAV_LABEL_KEY[n.id] ? t(NAV_LABEL_KEY[n.id]) : n.label;
   const [authed, setAuthed] = useState<boolean>(!!getToken() && !isDemoMode());
-  /* rc22: demo preview removed (the project owner) — demo mode can never activate;
+  /* rc22: demo preview removed (Salman) — demo mode can never activate;
    * a leftover demo token from an older version is cleared on load. */
   const [demo, setDemo] = useState<boolean>(false);
   useEffect(() => {
@@ -484,18 +504,24 @@ export default function App() {
       window.removeEventListener("popstate", sync);
     };
   }, []);
-  const [page, setPage] = useState("overview");
+  const [page, setPage] = useState<string>(() => parseHashRoute()?.page ?? "overview");
+  const [section, setSection] = useState<string>(() => parseHashRoute()?.section ?? "");
+  const [navTick, setNavTick] = useState(0);
+  const [panelVersion, setPanelVersion] = useState<string>(brand.version);
   // Theme: DEFAULT light for everyone (OS preference ignored). Dark only
   // when the user previously selected it — see theme.ts / index.html.
   const [dark, setDarkState] = useState<boolean>(initialDark);
   const setDark = useCallback((d: boolean) => { setDarkState(d); persistTheme(d); }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
-    try { return localStorage.getItem("lirapanel-sidebar") === "collapsed"; } catch { return false; }
+    // Desktop sidebar is visible/expanded by default (v1.2.3: new key,
+    // so a stale collapsed preference from an older build no longer
+    // hides it on first load; collapsing still persists per user).
+    try { return localStorage.getItem("lirapanel-sidebar-v2") === "collapsed"; } catch { return false; }
   });
   const toggleCollapsed = useCallback(() => {
     setCollapsed((c) => {
-      try { localStorage.setItem("lirapanel-sidebar", c ? "expanded" : "collapsed"); } catch { /* ignore */ }
+      try { localStorage.setItem("lirapanel-sidebar-v2", c ? "expanded" : "collapsed"); } catch { /* ignore */ }
       return !c;
     });
   }, []);
@@ -543,7 +569,7 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [authed]);
-  useEffect(() => { void loadRuntimeBranding(); }, []);
+  useEffect(() => { void loadRuntimeBranding(setPanelVersion); }, []);
 
   const refreshWebsites = useCallback(async () => {
     const w = await api.websites();
@@ -571,7 +597,7 @@ export default function App() {
       "ip-management": role === "super_admin" ? "platform:ip-management" : "settings:ip-management",
       "platform:ip-management": role === "super_admin" ? "platform:ip-management" : "settings:ip-management",
       "platform:php-manager": role === "super_admin" ? "platform:php-manager" : "settings:php-manager",
-      // rc13: Marketplace menu removed (the project owner) — old links land in
+      // rc13: Marketplace menu removed (Salman) — old links land in
       // Applications > CMS Catalog, where installs now live.
       marketplace: "applications:catalog",
       "service-monitor": "monitoring:service-monitor",
@@ -583,11 +609,71 @@ export default function App() {
     return `${parent}:${kids.some((k) => k.id === child) ? child : defaultChild(parent, role)}`;
   }, [allowed, role]);
   const safeGo = useCallback((target: string) => {
-    const resolved = resolvePage(target);
+    const [rawPage, rawSection = ""] = target.split("#");
+    const resolved = resolvePage(rawPage);
     const [parent] = splitPage(resolved);
     setExpanded((e) => ({ ...e, [parent]: true }));
     setPage(resolved);
+    setSection(rawSection);
+    setNavTick((n) => n + 1);
+    const hash = hashForRoute(resolved, rawSection);
+    if (window.location.hash !== hash) {
+      window.history.pushState(null, "", hash);
+    }
   }, [resolvePage]);
+
+  /* Back/forward + pasted deep links: follow the hash. */
+  useEffect(() => {
+    if (!authed) return;
+    const onHash = () => {
+      const route = parseHashRoute();
+      /* Back to the first entry (no hash) must land on the dashboard —
+       * returning early here left the previous page on screen. */
+      const resolved = resolvePage(route?.page ?? "overview");
+      setExpanded((e) => ({ ...e, [splitPage(resolved)[0]]: true }));
+      setPage(resolved);
+      setSection(route?.section ?? "");
+      setNavTick((n) => n + 1);
+    };
+    window.addEventListener("hashchange", onHash);
+    window.addEventListener("popstate", onHash);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("popstate", onHash);
+    };
+  }, [authed, resolvePage]);
+
+  /* Scroll behaviour on every navigation (v1.2.3): a feature/section
+   * target scrolls to that section/tab and flashes it; any other page
+   * change starts at the top instead of keeping the old scroll spot. */
+  useEffect(() => {
+    if (!authed) return;
+    if (!section) {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      return;
+    }
+    let cancelled = false;
+    const timers: number[] = [];
+    const tryScroll = (attempt: number) => {
+      if (cancelled) return;
+      const el = document.querySelector<HTMLElement>(`[data-section="${section}"]`);
+      if (el) {
+        el.scrollIntoView({ block: "start", behavior: attempt === 0 ? "auto" : "smooth" });
+        el.classList.add("section-flash");
+        timers.push(window.setTimeout(() => el.classList.remove("section-flash"), 1600));
+      } else if (attempt < 4) {
+        timers.push(window.setTimeout(() => tryScroll(attempt + 1), 150 * (attempt + 1)));
+      } else {
+        window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      }
+    };
+    const raf = window.requestAnimationFrame(() => tryScroll(0));
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [authed, page, section, navTick]);
   const linkLabel = (label: string, target: string): string => {
     const parent = splitPage(target)[0];
     return NAV_LABEL_KEY[parent] && !target.includes(":") ? t(NAV_LABEL_KEY[parent]) : label;
@@ -711,7 +797,8 @@ export default function App() {
     return <PanelLogin dark={dark} setDark={setDark} onLogin={() => {
       setDemo(false);
       setLive(null);
-      setPage("overview");
+      setPage(parseHashRoute()?.page ?? "overview");
+      setSection(parseHashRoute()?.section ?? "");
       setDashboard(null);
       setDashError("");
       setMe(null); // triggers the /auth/me load below
@@ -753,7 +840,7 @@ export default function App() {
   const current = roleNav.find((n) => n.id === parentId) ?? roleNav[0];
   const currentChild = current.children?.find((ch) => ch.id === childIdRaw);
   const childId = currentChild?.id ?? "";
-  const goFiles = (websiteId: string) => { setFilesWebsiteId(websiteId); setPage("files"); };
+  const goFiles = (websiteId: string) => { setFilesWebsiteId(websiteId); safeGo("files"); };
   /* Focused subpage frame (breadcrumb + sibling pills) for parents
    * with a dropdown submenu. */
   const subShell = (content: ReactNode) => (
@@ -769,7 +856,8 @@ export default function App() {
     setDemoRole(null);
     setDemoRoleState("super_admin");
     setToken(null); setAuthed(false); setDemo(false); setLive(null);
-    setMe(null); setDashboard(null); setDashError(""); setPage("overview");
+    setMe(null); setDashboard(null); setDashError(""); setPage("overview"); setSection("");
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
   };
   const impersonationActive = !!dashboard?.impersonation?.active || hasAdminToken;
   const impersonatorLabel = dashboard?.impersonation?.actor_email || impersonator?.email || "admin";
@@ -781,7 +869,7 @@ export default function App() {
           user selects Dark, and then the whole panel including this
           sidebar goes dark together. */}
       <aside aria-label="Main navigation"
-        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-[252px] shrink-0 flex-col border-r border-slate-900/[.07] bg-white text-ink shadow-[8px_0_32px_-24px_rgba(16,24,40,.35)] transition-[transform,width] duration-200 dark:border-white/10 dark:bg-[#0b1424] dark:text-white dark:shadow-none lg:sticky lg:top-0 lg:translate-x-0 ${sidebarW} ${menuOpen ? "translate-x-0" : "-translate-x-full"}`}>
+        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-[252px] shrink-0 flex-col border-r border-slate-900/[.07] bg-white text-ink shadow-[8px_0_32px_-24px_rgba(16,24,40,.35)] transition-[transform,width] duration-200 dark:border-white/10 dark:bg-[#0b1424] dark:text-white dark:shadow-none lg:sticky lg:top-0 lg:translate-x-0! ${sidebarW} ${menuOpen ? "translate-x-0" : "-translate-x-full"}`}>
         <div className={`flex items-center gap-2 px-4 pb-3 pt-4 ${collapsed ? "lg:justify-center lg:px-2" : ""}`}>
           {collapsed
             ? <span className="hidden lg:block" title={brand.name}><LogoMark /></span>
@@ -919,7 +1007,7 @@ export default function App() {
                 : role !== "super_admin" ? (dashboard?.plan ? `${dashboard.plan.name} plan` : role)
                 : servers[0]?.name ?? t("header.thisServer")}
             </span>
-            <span className={`shrink-0 text-slate-400 ${collapsed ? "lg:hidden" : ""}`}>v{brand.version}</span>
+            <span className={`shrink-0 text-slate-400 ${collapsed ? "lg:hidden" : ""}`}>v{panelVersion}</span>
           </div>
           <div className={`flex items-center gap-2 ${collapsed ? "lg:flex-col" : ""}`}>
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-pine-700 text-[12px] font-extrabold text-white dark:bg-mint-500 dark:text-[#06231f]"
@@ -962,26 +1050,26 @@ export default function App() {
             </button>
           </div>
         )}
-        <header className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b border-slate-900/5 bg-sand-50/85 px-4 py-3 backdrop-blur dark:border-white/10 dark:bg-[#0d1626]/85 sm:px-6">
+        <header className="sticky top-0 z-20 flex flex-nowrap items-center gap-2 border-b border-slate-900/5 bg-sand-50/85 px-4 py-3 backdrop-blur dark:border-white/10 dark:bg-[#0d1626]/85 sm:px-6">
           <button className="rounded-lg p-2 ring-1 ring-slate-900/10 lg:hidden dark:ring-white/15" onClick={() => setMenuOpen(true)} aria-label={t("header.openMenu")}>☰</button>
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-white ring-1 ring-slate-900/[.06] dark:bg-white/[.05] dark:ring-white/10">
             <StockIcon slug={NAV_ICON[current.id] ?? "gear"} size={24} />
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h1 className="truncate text-[17px] font-extrabold leading-tight tracking-tight">
               {navLabel(current)}{currentChild && <span className="font-bold text-slate-400"> › </span>}
               {currentChild && <span className="text-pine-700 dark:text-mint-400">{currentChild.label}</span>}
             </h1>
             <p className="hidden truncate text-[12px] text-slate-500 dark:text-slate-400 sm:block">{currentChild?.blurb ?? current.blurb}</p>
           </div>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            {demo && <Badge tone="amber">{t("header.demoData")} — {t("header.apiUnreachable")}</Badge>}
-            {!demo && live === true && role === "super_admin" && overview.source === "real-local" && <Badge tone="teal">● {t("header.liveServer")}</Badge>}
-            {!demo && live === true && (role !== "super_admin" || overview.source !== "real-local") && <Badge tone="teal">● {t("header.apiConnected")}</Badge>}
-            {!demo && live === false && <Badge tone="red">{t("header.apiUnreachable")}</Badge>}
+          <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
+            {demo && <span className="hidden xl:inline-flex"><Badge tone="amber">{t("header.demoData")} — {t("header.apiUnreachable")}</Badge></span>}
+            {!demo && live === true && role === "super_admin" && overview.source === "real-local" && <span className="hidden xl:inline-flex"><Badge tone="teal">● {t("header.liveServer")}</Badge></span>}
+            {!demo && live === true && (role !== "super_admin" || overview.source !== "real-local") && <span className="hidden xl:inline-flex"><Badge tone="teal">● {t("header.apiConnected")}</Badge></span>}
+            {!demo && live === false && <span className="hidden xl:inline-flex"><Badge tone="red">{t("header.apiUnreachable")}</Badge></span>}
             <button onClick={() => setPaletteOpen(true)} aria-label={`${t("header.searchPanel")} (Ctrl+K)`}
               title="Search websites, domains, databases, mailboxes… (Ctrl+K)"
-              className="flex items-center gap-2 rounded-[10px] bg-white px-3 py-2 text-[13px] font-semibold text-slate-500 ring-1 ring-slate-900/10 transition hover:bg-sand-100 hover:text-ink dark:bg-white/[.04] dark:text-slate-300 dark:ring-white/15 dark:hover:bg-white/10 dark:hover:text-white">
+              className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] bg-white px-3 py-2 text-[13px] font-semibold text-slate-500 ring-1 ring-slate-900/10 transition hover:bg-sand-100 hover:text-ink dark:bg-white/[.04] dark:text-slate-300 dark:ring-white/15 dark:hover:bg-white/10 dark:hover:text-white">
               <span aria-hidden>⌕</span>
               <span className="hidden md:inline">{t("common.search")}…</span>
               <kbd className="kbd hidden md:inline-block">Ctrl K</kbd>
@@ -989,16 +1077,16 @@ export default function App() {
             <LanguageSelector />
             <NotificationsBell demo={demo} go={safeGo} />
             <button onClick={() => safeGo("websites:add")}
-              className="rounded-[10px] bg-pine-700 px-3.5 py-2 text-[13px] font-bold text-white shadow-sm transition hover:bg-pine-600 dark:bg-mint-500 dark:text-[#06231f] dark:hover:bg-mint-400">
+              className="hidden shrink-0 whitespace-nowrap rounded-[10px] bg-pine-700 sm:block px-3.5 py-2 text-[13px] font-bold text-white shadow-sm transition hover:bg-pine-600 dark:bg-mint-500 dark:text-[#06231f] dark:hover:bg-mint-400">
               + {t("common.addWebsite")}
             </button>
             <button onClick={() => setDark(!dark)} aria-label={dark ? t("header.switchToLight") : t("header.switchToDark")}
-              className="rounded-lg bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-slate-900/10 transition hover:bg-sand-100 dark:bg-white/[.04] dark:ring-white/15 dark:hover:bg-white/10">
-              {dark ? `☀ ${t("common.light")}` : `☾ ${t("common.dark")}`}
+              className="hidden rounded-lg bg-white px-3 py-2 sm:block text-[13px] font-semibold ring-1 ring-slate-900/10 transition hover:bg-sand-100 dark:bg-white/[.04] dark:ring-white/15 dark:hover:bg-white/10">
+              {dark ? "☀" : "☾"}<span className="hidden xl:inline"> {dark ? t("common.light") : t("common.dark")}</span>
             </button>
             <button onClick={signOut}
               className="rounded-lg bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-slate-900/10 transition hover:bg-sand-100 dark:bg-white/[.04] dark:ring-white/15 dark:hover:bg-white/10">
-              {t("common.signOut")}
+              <span className="hidden xl:inline">{t("common.signOut")}</span><span className="xl:hidden" aria-hidden>⏻</span>
             </button>
           </div>
         </header>
@@ -1063,14 +1151,14 @@ export default function App() {
           {parentId === "plugins-remote" && <PageShell icon={NAV_ICON["plugins-remote"] ?? "gear"} title={navLabel(current)} sub={pageMeta("plugins-remote").sub} features={pageMeta("plugins-remote").features} tip={pageMeta("plugins-remote").tip} actions={shellLinks("plugins-remote").map(([label, target]) => (
               <button key={target} className={btnGhost} onClick={() => safeGo(target)}>{linkLabel(label, target)} →</button>))}><PluginsRemotePage demo={demo} /></PageShell>}
           {parentId === "api" && <PageShell icon={NAV_ICON["api"] ?? "gear"} title={navLabel(current)} sub={pageMeta("api").sub} features={pageMeta("api").features} tip={pageMeta("api").tip} actions={shellLinks("api").map(([label, target]) => (
-              <button key={target} className={btnGhost} onClick={() => safeGo(target)}>{linkLabel(label, target)} →</button>))}><V7Page demo={demo} /></PageShell>}
+              <button key={target} className={btnGhost} onClick={() => safeGo(target)}>{linkLabel(label, target)} →</button>))}><V7Page demo={demo} initialTab={section} /></PageShell>}
           {parentId === "platform" && subShell(childId === "php-manager"
             ? <PhpManagerPage demo={demo} role={role} websites={websites} refresh={refreshWebsites} />
             : childId === "ip-management"
               ? <IpManagementPage demo={demo} role={role} />
               : <PlatformSectionPage section={childId} demo={demo} go={safeGo} />)}
           {parentId === "platform-v9" && <PageShell icon={NAV_ICON["platform-v9"] ?? "gear"} title={navLabel(current)} sub={pageMeta("platform-v9").sub} features={pageMeta("platform-v9").features} tip={pageMeta("platform-v9").tip} actions={shellLinks("platform-v9").map(([label, target]) => (
-              <button key={target} className={btnGhost} onClick={() => safeGo(target)}>{linkLabel(label, target)} →</button>))}><V9Page demo={demo} /></PageShell>}
+              <button key={target} className={btnGhost} onClick={() => safeGo(target)}>{linkLabel(label, target)} →</button>))}><V9Page demo={demo} initialTab={section} /></PageShell>}
           {parentId === "settings" && subShell(
             childId === "php-manager" ? <PhpManagerPage demo={demo} role={role} websites={websites} refresh={refreshWebsites} />
             : childId === "ip-management" ? <IpManagementPage demo={demo} role={role} />
@@ -1080,7 +1168,7 @@ export default function App() {
                 onEmailChanged={(email) => setMe((prev) => (prev ? { ...prev, email } : prev))} go={safeGo} />)}
           {!REAL_PAGES.includes(parentId) && <PlaceholderPage item={current} />}
           <footer className="mt-8 border-t border-slate-900/5 pt-4 text-[12px] leading-relaxed text-slate-400 dark:border-white/10">
-            {brand.name} v{brand.version} — {brand.milestone}. VPS test release{demo ? " · showing demo data because the API is offline" : ""}.<br />
+            {brand.name} v{panelVersion} — {brand.milestone}.{demo ? " Showing demo data because the API is offline." : ""}<br />
             Dashboard icons: Microsoft Fluent Emoji (MIT) and Icons8 Flat Color, via Iconify. Product logos belong to their respective owners.
           </footer>
           </ErrorBoundary>
@@ -1101,9 +1189,18 @@ function OverviewPage({ o, servers, demo, go, dark, toggleTheme, websites = [] }
   const [msg, setMsg] = useState<Msg>(null);
   useEffect(() => {
     if (demo) return;
-    api.systemMetrics()
-      .then((r) => setMetrics(r.data))
-      .catch((e) => setMsg({ kind: "err", text: `Live metrics unavailable: ${errText(e)}` }));
+    let cancelled = false;
+    const load = () => {
+      api.systemMetrics()
+        .then((r) => { if (!cancelled) setMetrics(r.data); })
+        .catch((e) => { if (!cancelled) setMsg({ kind: "err", text: `Live metrics unavailable: ${errText(e)}` }); });
+    };
+    load();
+    // Same 30s cadence as the stats rail, and the SAME metrics object
+    // is passed to the rail — header, rail and Server Health can no
+    // longer show different CPU values (v1.2.3).
+    const id = window.setInterval(load, 30_000);
+    return () => { cancelled = true; window.clearInterval(id); };
   }, [demo]);
 
   const liveServer = !demo && o.source === "real-local";
@@ -1118,7 +1215,7 @@ function OverviewPage({ o, servers, demo, go, dark, toggleTheme, websites = [] }
 
   // rc3: one compact stats strip, then the 7-per-row feature tiles
   // immediately — no long hero/resource sections pushing tiles down.
-  // rc15 (the project owner): tiles stay in the middle, right-side stats rail
+  // rc15 (Salman): tiles stay in the middle, right-side stats rail
   // (storage, health, email, counts, SSL, Docker, quick actions)
   // sticky on desktop, stacked below the tiles on tablet/mobile.
   return (
@@ -1141,7 +1238,7 @@ function OverviewPage({ o, servers, demo, go, dark, toggleTheme, websites = [] }
           </div>
         </div>
         <div className="grid min-w-[300px] flex-1 grid-cols-3 gap-4">
-          <Meter label="CPU" value={cpu} />
+          <Meter label="CPU avg" value={cpu} />
           <Meter label="Memory" value={mem} />
           <Meter label="Disk" value={disk} />
         </div>
@@ -1193,7 +1290,14 @@ function OverviewPage({ o, servers, demo, go, dark, toggleTheme, websites = [] }
           </div>
           {servers.length ? (
             <ul className="divide-y divide-slate-900/5 dark:divide-white/5">
-              {servers.map((srv) => (
+              {servers.map((srv) => {
+                /* v1.2.3 CPU unified: the local server row reads the
+                 * SAME refreshed metrics object as the header strip and
+                 * stats rail. The servers list is fetched once at login,
+                 * so its cpu_percent is a stale login-time sample that
+                 * drifts away from the other two within 30 seconds. */
+                const local = metrics && (srv.id === "srv_local" || srv.hostname === metrics.hostname);
+                return (
                 <li key={srv.id} className="grid items-center gap-3 py-2.5 sm:grid-cols-[1.2fr_1fr_1fr_1fr]">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -1202,11 +1306,12 @@ function OverviewPage({ o, servers, demo, go, dark, toggleTheme, websites = [] }
                     </div>
                     <div className="truncate text-[12px] text-slate-500 dark:text-slate-400">{srv.hostname} · {srv.os}</div>
                   </div>
-                  <Meter label="CPU" value={srv.cpu_percent} />
-                  <Meter label="Memory" value={srv.memory_percent} />
-                  <Meter label="Disk" value={srv.disk_percent} />
+                  <Meter label="CPU avg" value={local ? metrics.cpu_percent : srv.cpu_percent} />
+                  <Meter label="Memory" value={local ? metrics.memory_percent : srv.memory_percent} />
+                  <Meter label="Disk" value={local ? metrics.disk_percent : srv.disk_percent} />
                 </li>
-              ))}
+                );
+              })}
             </ul>
           ) : <p className="text-[13px] text-slate-500 dark:text-slate-400">No server data returned by the API yet.</p>}
           {metrics && (
@@ -1220,7 +1325,7 @@ function OverviewPage({ o, servers, demo, go, dark, toggleTheme, websites = [] }
       </div>
     </div>
     <div className="nice-scroll min-w-0 xl:sticky xl:top-[76px] xl:max-h-[calc(100dvh-92px)] xl:overflow-y-auto xl:pb-1 xl:pr-1">
-      <DashboardRail demo={demo} go={go} overview={o} servers={servers} websites={websites} />
+      <DashboardRail demo={demo} go={go} overview={o} servers={servers} websites={websites} metrics={metrics} />
     </div>
     </div>
   );
@@ -1232,7 +1337,7 @@ function ServersPage({ servers, demo, refresh }: { servers: Server[]; demo: bool
       {demo && <Banner msg={{ kind: "err", text: "Demo data — API offline. On a real install this shows your VPS." }} />}
       <StatStrip items={[
         { label: "Servers", value: String(servers.length), sub: `${servers.filter((x) => x.status === "online").length} online`, icon: "server-stack" },
-        { label: "Highest CPU", value: `${Math.round(Math.max(0, ...servers.map((x) => x.cpu_percent || 0)))}%`, sub: "across all servers", icon: "bar-chart" },
+        { label: "Highest CPU avg", value: `${Math.round(Math.max(0, ...servers.map((x) => x.cpu_percent || 0)))}%`, sub: "across all servers", icon: "bar-chart" },
         { label: "Highest memory", value: `${Math.round(Math.max(0, ...servers.map((x) => x.memory_percent || 0)))}%`, sub: "across all servers", icon: "devices" },
         { label: "Highest disk", value: `${Math.round(Math.max(0, ...servers.map((x) => x.disk_percent || 0)))}%`, sub: "watch above 85%", icon: "data-backup" },
       ]} />
@@ -1254,7 +1359,7 @@ function ServersPage({ servers, demo, refresh }: { servers: Server[]; demo: bool
               <dt className="text-slate-400">Uptime</dt><dd className="text-right font-medium">{fmtUptime(s.uptime_seconds)}</dd>
             </dl>
             <div className="mt-4 space-y-2.5 border-t border-slate-900/5 pt-4 dark:border-white/10">
-              <Meter label="CPU" value={s.cpu_percent} />
+              <Meter label="CPU avg" value={s.cpu_percent} />
               <Meter label="Memory" value={s.memory_percent} />
               <Meter label="Disk" value={s.disk_percent} />
             </div>
@@ -1265,7 +1370,7 @@ function ServersPage({ servers, demo, refresh }: { servers: Server[]; demo: bool
             <div className="flex justify-center"><StockIcon slug="devices" size={52} /></div>
             <div className="font-bold">Add more servers below</div>
             <p className="mx-auto mt-1 max-w-[280px] text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
-              v{brand.version} hosts on this VPS and can register remote servers with
+              {brand.name} v{currentPanelVersion()} hosts on this VPS and can register remote servers with
               agent heartbeat + live metrics. Remote provisioning is next.
             </p>
           </div>

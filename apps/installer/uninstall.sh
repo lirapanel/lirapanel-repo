@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# LiraPanel v1.2.1 uninstaller.
+# LiraPanel v1.2.3 uninstaller.
 # LiraPanel is the final name; licensed AGPL-3.0-only.
 #
 #   sudo bash uninstall.sh --dry-run   # preview: prints steps, changes nothing
@@ -41,7 +41,7 @@ REMOVE_SERVICE_PACKAGES=0
 
 usage() {
   cat <<'EOF'
-LiraPanel v1.2.1 uninstaller
+LiraPanel v1.2.3 uninstaller
 
 Usage:
   sudo bash uninstall.sh [options]
@@ -263,12 +263,12 @@ fi
 
 # Reload nginx so the removed sites stop being served (only if config is valid).
 if [ "$DRY_RUN" = "1" ]; then
-  say "[dry-run] nginx -t && systemctl reload nginx"
+  say "[dry-run] nginx -t && systemctl reload-or-restart nginx"
 else
   if nginx -t; then
-    run_ok systemctl reload nginx
+    run_ok systemctl reload-or-restart nginx
   else
-    warn "nginx -t failed — NOT reloading nginx. Fix the config, then run: nginx -t && systemctl reload nginx"
+    warn "nginx -t failed — NOT reloading nginx. Fix the config, then run: nginx -t && systemctl reload-or-restart nginx"
   fi
 fi
 

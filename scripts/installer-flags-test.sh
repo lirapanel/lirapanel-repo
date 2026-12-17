@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# LiraPanel v1.2.1 core installer-flag test (dry-run only, mocked OS).
+# LiraPanel v1.2.3 core installer-flag test (dry-run only, mocked OS).
 #
 # Verifies the default-ON core flags: nginx (required — refused when
 # off), mariadb (alias mysql), php, ssl (Certbot), phpmyadmin,

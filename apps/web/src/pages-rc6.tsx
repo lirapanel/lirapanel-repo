@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// rc6 frontend fixes for the project owner's rc5 live issues:
+// rc6 frontend fixes for Salman's rc5 live issues:
 //  1. Settings → Panel domain & SSL: clear DNS A-record steps, domain +
 //     email form, pre-check/status with a checks list, HTTPS URL, and the
 //     https://IP:2087 (admin) / https://IP:2083 (customer/reseller)

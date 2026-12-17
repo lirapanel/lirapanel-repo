@@ -4,7 +4,7 @@
 // uses demoUserDashboard() and is always badged as demo data.
 // Light/day by default, dark only when the user selects it (theme.ts).
 // Feature tiles: 4 merged groups x 7 = 28 tiles, so EVERY desktop row
-// is exactly 7 tiles with no empty space (the project owner's rc4 rule). The
+// is exactly 7 tiles with no empty space (Salman's rc4 rule). The
 // reseller variant swaps the theme tile for a Customers tile (still 28).
 // Every tile links to a real page this role can open — no dead tiles,
 // no admin-only pages (servers/docker/monitoring/platform/plugins).
@@ -30,39 +30,39 @@ export interface UserTileSection { id: string; title: string; icon: string; tile
 
 export const USER_TILE_SECTIONS: UserTileSection[] = [
   { id: "websites-domains", title: "Websites & Domains", icon: "globe", tiles: [
-    { label: "Websites", desc: "Your websites, PHP, SSL and disk", icon: "laptop", page: "websites" },
-    { label: "Add Website", desc: "New domain + web root + vhost", icon: "page", page: "websites", keywords: "create new site domain" },
-    { label: "Domains", desc: "Addon domains on your account", icon: "globe", page: "domains" },
-    { label: "Subdomains", desc: "Create sub.example.com sites", icon: "tree", page: "domains" },
-    { label: "Aliases & Redirects", desc: "Parked domains and 301/302 redirects", icon: "link", page: "domains", keywords: "parked alias redirect 301 302" },
-    { label: "DNS Zone Editor", desc: "Zones and records (A, MX, TXT…)", icon: "satellite", page: "dns", keywords: "records zone propagation" },
-    { label: "SSL Certificates", desc: "Free Let's Encrypt per website", icon: "letsencrypt", page: "websites", keywords: "https lets encrypt certificate tls secure" },
+    { label: "Websites", desc: "Your websites, PHP, SSL and disk", icon: "laptop", page: "websites:all" },
+    { label: "Add Website", desc: "New domain + web root + vhost", icon: "page", page: "websites:add", keywords: "create new site domain" },
+    { label: "Domains", desc: "Addon domains on your account", icon: "globe", page: "domains:all" },
+    { label: "Subdomains", desc: "Create sub.example.com sites", icon: "tree", page: "domains:subdomains" },
+    { label: "Aliases & Redirects", desc: "Parked domains and 301/302 redirects", icon: "link", page: "domains:aliases", keywords: "parked alias redirect 301 302" },
+    { label: "DNS Zone Editor", desc: "Zones and records (A, MX, TXT…)", icon: "satellite", page: "dns:records", keywords: "records zone propagation" },
+    { label: "SSL Certificates", desc: "Free Let's Encrypt per website", icon: "letsencrypt", page: "websites:ssl", keywords: "https lets encrypt certificate tls secure" },
   ]},
   { id: "files-data-apps", title: "Files, Databases & Apps", icon: "folder", tiles: [
     { label: "File Manager", desc: "Browse, edit, upload, download", icon: "folder", page: "files", keywords: "files edit" },
     { label: "Upload Files", desc: "Drag and drop files into a site", icon: "import", page: "files", keywords: "upload drag drop" },
     { label: "FTP Accounts", desc: "FTP logins jailed to a website", icon: "folder-open", page: "ftp", keywords: "ftp upload login password" },
-    { label: "Databases", desc: "MariaDB databases and users", icon: "database", page: "databases", keywords: "mysql mariadb create" },
-    { label: "phpMyAdmin", desc: "One-click phpMyAdmin login per database", icon: "mysql", page: "databases", keywords: "phpmyadmin mysql admin tables" },
+    { label: "Databases", desc: "MariaDB databases and users", icon: "database", page: "databases:all", keywords: "mysql mariadb create" },
+    { label: "phpMyAdmin", desc: "One-click phpMyAdmin login per database", icon: "mysql", page: "databases:phpmyadmin", keywords: "phpmyadmin mysql admin tables" },
     { label: "WordPress", desc: "One-click WordPress install", icon: "wordpress", page: "wordpress", keywords: "wp blog cms" },
     { label: "Applications", desc: "One-click app catalogue", icon: "shop", page: "applications:catalog", keywords: "install apps cms catalog joomla drupal ghost" },
   ]},
   { id: "email-backups", title: "Email & Backups", icon: "email-at", tiles: [
-    { label: "Email Accounts", desc: "Mailboxes on your domains", icon: "email-at", page: "email", keywords: "mailbox inbox" },
-    { label: "Create Mailbox", desc: "New mailbox on a mail domain", icon: "mail-incoming", page: "email", keywords: "add mailbox new account" },
-    { label: "Forwarders", desc: "info@ → your inbox (aliases)", icon: "mail-forward", page: "email", keywords: "forwarder alias redirect mail" },
-    { label: "Autoresponders", desc: "Automatic reply while you are away", icon: "snail", page: "email", keywords: "autoresponder vacation reply out of office" },
-    { label: "Webmail", desc: "Open webmail per mailbox, address prefilled", icon: "mailbox", page: "email", keywords: "webmail webmail inbox browser mail dkim spf dmarc" },
+    { label: "Email Accounts", desc: "Mailboxes on your domains", icon: "email-at", page: "email:accounts", keywords: "mailbox inbox" },
+    { label: "Create Mailbox", desc: "New mailbox on a mail domain", icon: "mail-incoming", page: "email:accounts", keywords: "add mailbox new account" },
+    { label: "Forwarders", desc: "info@ → your inbox (aliases)", icon: "mail-forward", page: "email:forwarders", keywords: "forwarder alias redirect mail" },
+    { label: "Autoresponders", desc: "Automatic reply while you are away", icon: "snail", page: "email:autoresponders", keywords: "autoresponder vacation reply out of office" },
+    { label: "Webmail", desc: "Open webmail per mailbox, address prefilled", icon: "mailbox", page: "email:webmail", keywords: "webmail webmail inbox browser mail dkim spf dmarc" },
     { label: "Backups", desc: "Create website + database backups", icon: "data-backup", page: "backups", keywords: "backup snapshot" },
     { label: "Restore Backup", desc: "Restore a site from a backup", icon: "data-recovery", page: "backups", keywords: "restore recover" },
   ]},
   { id: "account-tools", title: "Account & Tools", icon: "gear", tiles: [
     { label: "Cron Jobs", desc: "Scheduled commands", icon: "alarm", page: "cron", keywords: "schedule crontab task" },
     { label: "PHP Manager", desc: "PHP version & extensions for your sites", icon: "php", page: "settings:php-manager", keywords: "php version extensions 8.5 ini limits switch enable disable" },
-    { label: "Security & 2FA", desc: "Two-factor login and account security", icon: "shield", page: "security", keywords: "2fa totp authenticator password" },
+    { label: "Security & 2FA", desc: "Two-factor login and account security", icon: "shield", page: "security:2fa", keywords: "2fa totp authenticator password" },
     { label: "My IP Addresses", desc: "Shared & dedicated IPs on your account", icon: "network-nodes", page: "settings:ip-management", keywords: "ip address dedicated shared rdns ipv4 ipv6 dns a record" },
     { label: "Support Tickets", desc: "Ask for help, track replies", icon: "tickets", page: "support", keywords: "ticket help new" },
-    { label: "Profile & Settings", desc: "Your profile and change password", icon: "gear", page: "settings", keywords: "profile password account settings" },
+    { label: "Profile & Settings", desc: "Your profile and change password", icon: "gear", page: "settings:general", keywords: "profile password account settings" },
     { label: "Light / Dark Theme", desc: "Light is the default — tap to switch", icon: "desktop", action: "theme", keywords: "theme dark light mode appearance" },
   ]},
 ];
@@ -483,7 +483,7 @@ export function UserDashboardPage({ demo, role, me, dashboard, loading, error, g
               const open = q ? true : !collapsed[s.id];
               return (
                 <section key={s.id}>
-                  {/* rc16 (the project owner): no left category column; one box,
+                  {/* rc16 (Salman): no left category column; one box,
                       thin divider line with small title on the line. */}
                   <div className={`flex items-center gap-3 px-4 ${si === 0 ? "pt-3" : "pt-2.5"}`}>
                     <button className="flex min-w-0 shrink items-center gap-2 rounded-full py-0.5 pr-1 text-left transition hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-mint-500"

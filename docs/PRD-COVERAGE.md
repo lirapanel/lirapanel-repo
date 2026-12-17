@@ -101,7 +101,7 @@ below — real-VPS proof is still pending for all of it.
 ## 2. Release acceptance criteria (PRD §15)
 
 PRD §15 says "not production-ready until" all of these hold. They do
-not all hold. "What the VPS test proves" is the evidence the project owner's
+not all hold. "What the VPS test proves" is the evidence Salman's
 test-VPS run (INSTALL-VPS checklist + `scripts/acceptance-test.sh`)
 can actually add — one VPS cannot prove multi-OS or multi-region
 claims.

@@ -663,7 +663,7 @@ func (a *app) handleDockerStackAction(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor := userFrom(r.Context())
 		name := strings.ToLower(strings.TrimSpace(r.PathValue("name")))
-		// rc13: delete stack with or without volumes (the project owner).
+		// rc13: delete stack with or without volumes (Salman).
 		deleteVolumes := r.URL.Query().Get("delete_volumes") == "true"
 		if action == "remove" && r.Body != nil {
 			var body struct {

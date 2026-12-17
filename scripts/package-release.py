@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package a LiraPanel VPS release zip + tar.gz with safe permissions.
+"""Package a LiraPanel node release zip + tar.gz with safe permissions.
 
 Workspace folders are 770/660; zipping them as-is makes the web-server
 user unable to read static assets (403s). Every entry is forced to
@@ -24,8 +24,8 @@ SRC = os.path.dirname(HERE)  # source tree root (velopanel/)
 VERSION = sys.argv[1] if len(sys.argv) > 1 else open(os.path.join(SRC, "VERSION")).read().strip()
 OUT_DIR = sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(SRC)
 ROOT = f"lirapanel-v{VERSION}"
-ZIP_OUT = os.path.join(OUT_DIR, f"lirapanel-v{VERSION}-vps.zip")
-TAR_OUT = os.path.join(OUT_DIR, f"lirapanel-v{VERSION}-vps.tar.gz")
+ZIP_OUT = os.path.join(OUT_DIR, f"lirapanel-v{VERSION}-node.zip")
+TAR_OUT = os.path.join(OUT_DIR, f"lirapanel-v{VERSION}-node.tar.gz")
 DIR_MODE = 0o40755
 FILE_MODE = 0o100644
 EXCLUDE_DIRS = {"node_modules", ".git", "__pycache__"}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// rc8: sidebar dropdown submenus + FOCUSED subpages. the project owner: pages were
+// rc8: sidebar dropdown submenus + FOCUSED subpages. Salman: pages were
 // overloaded, so every big menu now splits into one-purpose subpages
 // (page id "parent:child", e.g. "dns:zones"). DNS and Email are fully
 // split here; Docker gets a live install-progress modal; PHP Manager is
@@ -5095,7 +5095,7 @@ export function MonitoringSectionPage({ section, demo, websites }: { section: st
   return (
     <div className="space-y-4"><Banner msg={msg} />{demo && <Banner msg={{ kind: "err", text: DEMO_NOTE }} />}
       <StatStrip items={[
-        { label: "CPU now", value: last ? `${Math.round(last.cpu)}%` : "—", sub: `${samples.length} samples`, icon: "bar-chart" },
+        { label: "CPU avg (latest sample)", value: last ? `${Math.round(last.cpu)}%` : "—", sub: `${samples.length} samples`, icon: "bar-chart" },
         { label: "Memory now", value: last ? `${Math.round(last.memory)}%` : "—", sub: "of total RAM", icon: "devices" },
         { label: "Disk now", value: last ? `${Math.round(last.disk)}%` : "—", sub: "watch above 85%", icon: "data-backup" },
         { label: "Load (1m)", value: last ? last.load1.toFixed(2) : "—", sub: "run queue average", icon: "chart-up" },

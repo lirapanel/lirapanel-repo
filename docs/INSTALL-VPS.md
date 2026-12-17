@@ -1,4 +1,4 @@
-# LiraPanel v1.2.1 — Install on a Test VPS (Step by Step)
+# LiraPanel v1.2.3 — Install on a Test VPS (Step by Step)
 
 > **v1.1.0 multi-OS:** AlmaLinux 8/9, CentOS 8 (EOL — vault repos,
 > warning shown) / CentOS Stream 9, Ubuntu 22.04/24.04/26.04
@@ -13,7 +13,7 @@
 > mention apt/ufw in this guide map to dnf/firewall-cmd on EL.
 
 
-## One-command install (v1.2.1)
+## One-command install (v1.2.3)
 
 On a fresh supported VPS, as root — no upload or unzip needed:
 
@@ -222,19 +222,19 @@ before you test the website and SSL.
 
 ## 3. Upload the LiraPanel zip to the VPS
 
-You have a file like `lirapanel-v1.0.0-rc5-vps-test.zip` on your computer.
+You have a file like `lirapanel-v1.2.3-node.zip` on your computer.
 
 **Option A — from your computer's terminal (Mac / Linux / Windows PowerShell):**
 
 ```bash
-scp lirapanel-v1.0.0-rc5-vps-test.zip root@YOUR_VPS_IP:/root/
+scp lirapanel-v1.2.3-node.zip root@YOUR_VPS_IP:/root/
 ```
 
 It will ask for the root password. Type it and press Enter
 (the password does not show while you type — that is normal).
 
 **Option B — SFTP program:** connect with FileZilla / WinSCP to
-`YOUR_VPS_IP` as user `root`, and upload `lirapanel-v1.0.0-rc5-vps-test.zip` to `/root/`.
+`YOUR_VPS_IP` as user `root`, and upload `lirapanel-v1.2.3-node.zip` to `/root/`.
 
 ---
 
@@ -249,8 +249,8 @@ Then, on the VPS:
 ```bash
 cd /root
 apt-get update && apt-get install -y unzip
-unzip lirapanel-v1.0.0-rc5-vps-test.zip
-cd lirapanel-v1.0.0-rc5
+unzip lirapanel-v1.2.3-node.zip
+cd lirapanel-v1.2.3
 ls
 ```
 
@@ -305,11 +305,24 @@ sudo bash install.sh --hostname=panel.yourdomain.com
 ```
 
 The installer stores the panel hostname, writes its nginx vhost and
-attempts free Let's Encrypt SSL for it. If DNS is not pointing here
-yet the SSL attempt fails with a clear warning (nothing breaks — the
-panel still opens at `https://YOUR_VPS_IP:2087` with a self-signed
-certificate warning); fix DNS, then issue SSL from the panel or
-re-run the installer.
+issues free Let's Encrypt SSL for it. **Before installing anything**
+it verifies the hostname's DNS A record points at this server: in a
+terminal you can fix DNS and retry, skip SSL, or quit;
+non-interactive runs stop (exit 4) with the exact A record to add
+(`--skip-dns-check` continues anyway, `--without-ssl` skips SSL).
+The install is only reported successful after
+`https://panel.yourdomain.com:2087` verifies with the real
+certificate (no browser warning). If SSL fails, the final box says
+**NOT complete** with the exact reason (DNS, port 80/provider
+firewall, nginx vhost/webroot, CAA or Let's Encrypt rate limit;
+certbot log: `/var/log/lirapanel-certbot.log`) and retry steps, and
+the installer exits non-zero. You can still enter the panel to fix
+it: temporary `http://panel.yourdomain.com/` (no warning, not
+encrypted — sign in only to fix SSL) or
+`https://YOUR_VPS_IP:2087` (self-signed: browser warns "not secure",
+click **Advanced → Proceed**), then **Settings → Panel Domain →
+Issue SSL & enable HTTPS**, or re-run the installer with
+`--hostname=panel.yourdomain.com`.
 
 If you run the installer in a terminal **without** `--hostname`, it
 asks for the panel hostname (press **Enter** to skip and use the
@@ -419,7 +432,7 @@ At the end you will see a box like:
 
 ```
 ╔══════════════════════════════════════════════════════════════════
-║  ✓ LiraPanel v1.2.1 installed successfully
+║  ✓ LiraPanel v1.2.3 installed successfully
 ║
 ║  Admin URL:    https://panel.yourdomain.com:2087
 ║  User URL:     https://panel.yourdomain.com:2083

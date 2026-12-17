@@ -134,7 +134,7 @@ existing tests assert exact invoice/ticket/account counts for the demo
 accounts, so richer demo billing data needs those assertions updated
 first.
 
-## Test it yourself (the project owner, step by step)
+## Test it yourself (Salman, step by step)
 
 On your live panel after upgrading to rc5:
 

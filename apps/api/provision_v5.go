@@ -39,10 +39,33 @@ func dockerAvailable(ctx context.Context) error {
 }
 
 var (
-	dockerNameRe  = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
-	dockerImageRe = regexp.MustCompile(`^[a-z0-9]+([._/-][a-z0-9]+)*(:[a-zA-Z0-9._-]{1,128})?(@sha256:[a-f0-9]{64})?$`)
+	dockerNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+	// Repository must be lowercase (Docker rejects uppercase repos);
+	// the tag may contain uppercase. An optional registry host may
+	// carry a port: localhost:5000/myimage:latest, ghcr.io/o/i:1.
+	dockerImageRe = regexp.MustCompile(`^[a-z0-9]+([._-][a-z0-9]+)*(:[0-9]{1,5})?(/[a-z0-9]+([._/-][a-z0-9]+)*)?(:[a-zA-Z0-9._-]{1,128})?(@sha256:[a-f0-9]{64})?$`)
 	envKeyRe      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
+
+// validDockerImage validates an image reference without lowercasing
+// it first (the old ToLower check let NGINX:ALPINE through, which
+// Docker then rejected at run time with a confusing error).
+func validDockerImage(image string) bool {
+	if image == "" || strings.HasPrefix(image, "-") || !dockerImageRe.MatchString(image) {
+		return false
+	}
+	// A colon in the first component of a multi-component reference
+	// is a registry port and must be in range.
+	if i := strings.Index(image, "/"); i > 0 {
+		if j := strings.Index(image[:i], ":"); j >= 0 {
+			port, err := strconv.Atoi(image[j+1 : i])
+			if err != nil || port < 1 || port > 65535 {
+				return false
+			}
+		}
+	}
+	return true
+}
 
 // validateContainerSpec rejects anything that could smuggle docker flags:
 // no privileged, no host network, no volume mounts, no extra args. Ports
@@ -51,8 +74,8 @@ func validateContainerSpec(name, image, restart string, ports []string, env map[
 	if !dockerNameRe.MatchString(name) {
 		return fmt.Errorf("container name must be letters/numbers/._- and start alphanumeric")
 	}
-	if !dockerImageRe.MatchString(strings.ToLower(image)) || strings.HasPrefix(image, "-") {
-		return fmt.Errorf("image must look like name, name:tag or registry/name:tag (lowercase)")
+	if !validDockerImage(image) {
+		return fmt.Errorf("image must look like name, name:tag or registry[:port]/name:tag (repository lowercase)")
 	}
 	switch restart {
 	case "", "no", "always", "unless-stopped", "on-failure":

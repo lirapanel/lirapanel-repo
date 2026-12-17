@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# LiraPanel v1.2.1 installer — single-server (all-in-one) install.
+# LiraPanel v1.2.3 installer — single-server (all-in-one) install.
 # v1.2.0: --hostname=panel.example.com sets the panel hostname
 # (interactive /dev/tty prompt when missing on a terminal install,
 # server IP/hostname fallback when non-interactive), attempts free
@@ -11,7 +11,7 @@
 # Licensed AGPL-3.0-only — see LICENSE in the release folder.)
 #
 # Run this from inside the extracted release folder, as root:
-#   unzip lirapanel-v1.0.0-vps-test.zip && cd lirapanel-v1.0.0
+#   unzip lirapanel-v1.2.3-node.zip && cd lirapanel-v1.2.3
 #   sudo bash install.sh --dry-run     # preview: prints steps, changes nothing
 #   sudo bash install.sh               # real install
 #
@@ -52,7 +52,7 @@
 # an existing CA is NEVER overwritten on upgrade).
 set -euo pipefail
 
-VERSION="1.2.1"
+VERSION="1.2.3"
 DRY_RUN=0
 FORCE=0
 OS_INFO=0
@@ -70,6 +70,21 @@ INSTALL_PANEL_HOSTNAME=""
 PANEL_DISPLAY_HOST=""
 PANEL_HOSTNAME_SOURCE=""
 PANEL_SSL_RESULT="not attempted yet"
+# Panel SSL completion gate: when a panel hostname is given (and SSL
+# is not explicitly skipped with --without-ssl / the preflight skip
+# choice), the install is only reported successful after a real
+# Let's Encrypt certificate is issued AND https://<hostname>:2087
+# verifies with no browser warning (curl without -k). Otherwise the
+# final box says SSL FAILED with the exact reason + retry, and the
+# installer exits non-zero — never a fake "installed successfully".
+PANEL_SSL_ISSUED=0
+PANEL_SSL_VERIFIED=0
+PANEL_SSL_SKIPPED=0
+PANEL_SSL_REASON=""
+PANEL_DNS_STATUS="not checked"
+PANEL_DNS_IPS=""
+PANEL_SERVER_IPS=""
+SKIP_DNS_CHECK=0
 # Feature switches. Email, FTP and DNS (BIND9) are ON by default (a
 # hosting panel is expected to do mail + FTP + DNS; rc8 made BIND9
 # default-on — zones only answer publicly after registrar NS/glue
@@ -94,7 +109,7 @@ WITH_NODE=0
 WITH_PYTHON=1
 WITH_REDIS=0
 WITH_RCLONE=0
-# Rspamd spam filter + ModSecurity WAF are opt-in. rc23 (the project owner):
+# Rspamd spam filter + ModSecurity WAF are opt-in. rc23 (Salman):
 # Fail2ban and ClamAV are installed + active BY DEFAULT
 # (--without-fail2ban / --without-clamav opt out). ClamAV's daemon
 # uses roughly 1 GB RAM for signatures — said out loud in --help.
@@ -127,7 +142,7 @@ MTLS_FLAG_SET=0
 
 usage() {
   cat <<'EOF'
-LiraPanel v1.2.1 installer (single-server production)
+LiraPanel v1.2.3 installer (single-server production)
 
 Usage:
   sudo bash install.sh [options]
@@ -155,10 +170,21 @@ Options:
   --hostname HOST      accepted: --panel-hostname). Point its DNS
                        A record at this server first. The installer
                        stores it as the panel hostname, writes its
-                       nginx vhost and attempts free Let's Encrypt
-                       SSL for it (webroot; failure is a warning,
-                       never fatal — the self-signed https://IP:2087
-                       admin address keeps working). If you omit it
+                       nginx vhost and issues free Let's Encrypt
+                       SSL for it (webroot). BEFORE installing, the
+                       installer verifies the hostname's DNS A
+                       record points at this server: on a terminal
+                       you can fix DNS and retry, skip SSL, or quit;
+                       non-interactive installs STOP (exit 4) with
+                       the exact fix instead of half-installing.
+                       The install is only reported successful after
+                       https://HOST:2087 verifies with the real
+                       certificate (no browser warning); if SSL
+                       fails you get the exact reason + retry steps
+                       and a non-zero exit, while http://HOST/ and
+                       the self-signed https://IP:2087 address keep
+                       working so you can enter and fix it. If you
+                       omit it
                        on an interactive terminal install, the
                        installer asks for it (press Enter to skip);
                        non-interactive installs fall back to the
@@ -166,7 +192,17 @@ Options:
                        hostname is kept on upgrade without asking.
   --non-interactive    Never prompt (for automation/cloud-init).
                        Without --hostname the panel address falls
-                       back to the server IP/hostname.
+                       back to the server IP/hostname. With
+                       --hostname whose DNS does not point here yet,
+                       the install stops before changing anything
+                       (exit 4) unless --skip-dns-check is given.
+  --skip-dns-check     Continue even if the panel hostname DNS A
+                       record does not point at this server yet
+                       (automation where DNS is fixed during the
+                       install). Let's Encrypt is still attempted
+                       before completion and the install still only
+                       succeeds if https://HOST:2087 verifies;
+                       use --without-ssl to skip SSL entirely.
   --with-nginx         Install nginx (panel UI on 2087/2083, websites,
                        webmail/phpMyAdmin, app proxying). DEFAULT and
                        REQUIRED: --without-nginx is REFUSED with an
@@ -440,6 +476,7 @@ while [ "$#" -gt 0 ]; do
       fi
       PANEL_HOSTNAME_INPUT="$1"; PANEL_HOSTNAME_SET=1; shift ;;
     --non-interactive) NONINTERACTIVE=1 ;;
+    --skip-dns-check) SKIP_DNS_CHECK=1 ;;
     --with-nginx) WITH_NGINX=1 ;;
     --no-nginx|--without-nginx) WITH_NGINX=0 ;;
     --with-mariadb|--with-mysql) WITH_MARIADB=1 ;;
@@ -886,6 +923,174 @@ panel_hostname_fallback() {
     PANEL_DISPLAY_HOST="localhost"; PANEL_HOSTNAME_SOURCE="fallback-hostname"
   fi
 }
+# --- Panel hostname DNS / SSL gate -------------------------------------------
+# panel_server_ips: this server's IPv4 addresses (interface addresses
+# plus the public IP, for NAT/floating-IP setups where the public IP
+# is not on an interface). Test hooks (mocked tests only, same spirit
+# as LIRAPANEL_OS_RELEASE_FILE): LIRAPANEL_SERVER_IPS_OVERRIDE and
+# LIRAPANEL_PANEL_DNS_IPS_OVERRIDE replace detection/resolution.
+panel_server_ips() {
+  local ips="" pub=""
+  if [ -n "${LIRAPANEL_SERVER_IPS_OVERRIDE:-}" ]; then
+    printf '%s' "$LIRAPANEL_SERVER_IPS_OVERRIDE" | tr ',' ' '
+    return 0
+  fi
+  if command -v hostname >/dev/null 2>&1; then
+    ips="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | sort -u | tr '\n' ' ' || true)"
+  fi
+  if [ "$DRY_RUN" != "1" ] && command -v curl >/dev/null 2>&1; then
+    pub="$(curl -fsS --max-time 5 https://ifconfig.me 2>/dev/null || true)"
+    if printf '%s' "$pub" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; then
+      case " $ips " in *" $pub "*) ips="$pub $(printf '%s' "$ips" | sed "s/\b$pub\b//")" ;; *) ips="$pub $ips" ;; esac
+    fi
+  fi
+  printf '%s' "$ips" | sed -e 's/^ *//' -e 's/ *$//'
+}
+
+resolve_panel_dns_ips() { # $1 = hostname; prints space-separated A records
+  local host="$1" ips=""
+  if [ "${LIRAPANEL_PANEL_DNS_IPS_OVERRIDE+x}" = "x" ]; then
+    printf '%s' "$LIRAPANEL_PANEL_DNS_IPS_OVERRIDE" | tr ',' ' '
+    return 0
+  fi
+  if command -v getent >/dev/null 2>&1; then
+    ips="$(getent ahostsv4 "$host" 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ' || true)"
+  fi
+  if [ -z "$(printf '%s' "$ips" | tr -d ' ')" ] && command -v dig >/dev/null 2>&1; then
+    ips="$(dig +short A "$host" 2>/dev/null | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | sort -u | tr '\n' ' ' || true)"
+  fi
+  printf '%s' "$ips" | sed -e 's/^ *//' -e 's/ *$//'
+}
+
+# check_panel_dns HOST: sets PANEL_DNS_STATUS (points|mismatch|
+# unresolved), PANEL_DNS_IPS, PANEL_SERVER_IPS, PANEL_SSL_REASON.
+# Returns 0 only when an A record points at this server.
+check_panel_dns() {
+  local host="$1" ip
+  PANEL_SERVER_IPS="$(panel_server_ips)"
+  PANEL_DNS_IPS="$(resolve_panel_dns_ips "$host")"
+  if [ -z "$PANEL_DNS_IPS" ]; then
+    PANEL_DNS_STATUS="unresolved"
+    PANEL_SSL_REASON="DNS for $host does not resolve (no A record found yet)"
+    return 1
+  fi
+  for ip in $PANEL_DNS_IPS; do
+    case " $PANEL_SERVER_IPS " in
+      *" $ip "*)
+        PANEL_DNS_STATUS="points"
+        PANEL_SSL_REASON=""
+        return 0 ;;
+    esac
+  done
+  PANEL_DNS_STATUS="mismatch"
+  PANEL_SSL_REASON="DNS A record for $host points to $PANEL_DNS_IPS, but this server is ${PANEL_SERVER_IPS:-unknown}"
+  return 1
+}
+
+panel_dns_fix_instructions() { # $1 = hostname; prints the exact fix
+  local host="$1" name server_ip
+  case "$host" in *.*.*) name="${host%%.*}" ;; *) name="@" ;; esac
+  server_ip="${PANEL_SERVER_IPS%% *}"
+  [ -n "$server_ip" ] || server_ip="${SERVER_IP:-<your-server-IP>}"
+  say "Fix DNS first (at your DNS provider / registrar / Cloudflare):"
+  say "  Type: A    Name/Host: $name    Value: $server_ip    TTL: 300"
+  say "  (that makes $host point at this server; on Cloudflare set the"
+  say "   record to DNS only / grey cloud while SSL is issued, and do"
+  say "   not add an AAAA record unless this server really has IPv6.)"
+  say "Then wait a few minutes for DNS to spread and retry. Also make"
+  say "sure ports 80 and 443 are open in your provider firewall."
+}
+
+panel_ssl_retry_instructions() { # $1 = hostname (may be empty)
+  local host="$1"
+  if [ -n "$host" ]; then
+    say "Retry SSL (either way):"
+    say "  Panel: sign in, then Settings -> Panel Domain ->"
+    say "         'Pre-check DNS & SSL readiness' -> 'Issue SSL & enable HTTPS'."
+    say "  Or re-run: curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- --hostname=$host --non-interactive"
+    say "         (from an extracted package instead: sudo bash install.sh --hostname=$host --non-interactive)"
+  else
+    say "To get real SSL later: point a hostname's DNS A record at this"
+    say "server, then sign in and use Settings -> Panel Domain ->"
+    say "'Issue SSL & enable HTTPS', or re-run the installer with"
+    say "--hostname=panel.example.com."
+  fi
+}
+
+# panel_ssl_required: 0 when completion must wait for verified LE SSL.
+panel_ssl_required() {
+  [ -n "$INSTALL_PANEL_HOSTNAME" ] && [ "$WITH_SSL" = "1" ] && \
+    [ "$PANEL_SSL_SKIPPED" != "1" ] && \
+    ! reserved_panel_hostname "$INSTALL_PANEL_HOSTNAME"
+}
+
+# Preflight gate, run BEFORE anything is installed: with a panel
+# hostname, verify DNS A points here. Interactive: fix/retry/skip/
+# quit. Non-interactive: stop (exit 4) unless --skip-dns-check.
+# Dry-run only reports what a real install would do.
+panel_dns_preflight() {
+  local host="$INSTALL_PANEL_HOSTNAME" ans="" tries=0
+  panel_ssl_required || return 0
+  if check_panel_dns "$host"; then
+    say "DNS check OK: $host -> $PANEL_DNS_IPS (this server). Free Let's Encrypt SSL will be issued and verified before the install is reported successful."
+    return 0
+  fi
+  warn "DNS check FAILED: $PANEL_SSL_REASON."
+  panel_dns_fix_instructions "$host"
+  if [ "$SKIP_DNS_CHECK" = "1" ]; then
+    warn "--skip-dns-check given: continuing anyway. SSL is still attempted before completion and the install will only succeed if https://$host:2087 verifies."
+    return 0
+  fi
+  if [ "$DRY_RUN" = "1" ] && [ "${LIRAPANEL_PROMPT_IN_DRY_RUN:-}" != "1" ]; then
+    warn "[dry-run] A real non-interactive install would STOP here (exit 4) before installing anything; a terminal install would ask: fix DNS and retry / skip SSL / quit. Continuing the dry-run preview only."
+    return 0
+  fi
+  if [ "$NONINTERACTIVE" = "1" ] || ! have_tty; then
+    echo "STOPPED before installing: $PANEL_SSL_REASON." >&2
+    echo "Fix the DNS A record above, wait for it to spread, then re-run:" >&2
+    echo "  curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- --hostname=$host --non-interactive" >&2
+    echo "Or continue without waiting for DNS: add --skip-dns-check (SSL must still verify before success), or skip SSL entirely with --without-ssl." >&2
+    echo "Nothing was installed or changed." >&2
+    exit 4
+  fi
+  while [ "$tries" -lt 10 ]; do
+    tries=$((tries + 1))
+    {
+      printf '\nPanel hostname DNS is not pointing at this server yet.\n'
+      printf 'Fix the A record above in another tab, then choose:\n'
+      printf '  [Enter] Retry the DNS check\n'
+      printf '  s       Skip SSL for now and continue installing\n'
+      printf '       (panel stays on http://%s/ + self-signed https://IP:2087;\n' "$host"
+      printf '        issue SSL later from Settings -> Panel Domain)\n'
+      printf '  q       Quit without installing anything\n'
+      printf 'Choice [Enter/s/q]: '
+    } > /dev/tty
+    ans=""
+    IFS= read -r ans < /dev/tty || ans="q"
+    case "$(printf '%s' "$ans" | tr '[:upper:]' '[:lower:]' | tr -d ' ')" in
+      "")
+        if check_panel_dns "$host"; then
+          say "DNS check OK now: $host -> $PANEL_DNS_IPS (this server). Continuing."
+          return 0
+        fi
+        warn "Still not pointing here: $PANEL_SSL_REASON. DNS can take a few minutes to spread."
+        panel_dns_fix_instructions "$host" ;;
+      s|skip)
+        PANEL_SSL_SKIPPED=1
+        PANEL_SSL_RESULT="skipped by you at the DNS preflight (self-signed panel cert used)"
+        warn "Skipping panel SSL for now — continuing the install. The browser will warn on https://$host:2087 (self-signed) until you issue SSL from Settings -> Panel Domain."
+        return 0 ;;
+      q|quit)
+        echo "Quit at the DNS preflight. Nothing was installed or changed." >&2
+        echo "Fix DNS, then re-run the installer." >&2
+        exit 4 ;;
+      *) warn "Please press Enter to retry, or type s (skip SSL) or q (quit)." ;;
+    esac
+  done
+  echo "STOPPED: DNS still not pointing here after $tries tries. Nothing was installed." >&2
+  exit 4
+}
+
 resolve_panel_hostname() {
   local cand="" ans="" tries=0
   step "Panel hostname"
@@ -1002,6 +1207,57 @@ run_ok() {
   fi
 }
 
+# ensure_php_pool VERSION — repair a missing PHP-FPM pool on a fresh
+# install. If the pool directory (or the default www pool that listens
+# on the shared socket) is missing — e.g. the php-fpm package config
+# was removed, or only per-site lirapanel-*.conf pools exist — php-fpm
+# either refuses to start ("no pool defined") or starts without the
+# shared socket phpMyAdmin/webmail use, and the plain
+# `systemctl start php<v>-fpm` below would abort the whole install
+# under set -e. Create the pool dir and a stock www pool ONLY when no
+# existing pool already listens on the shared socket; never overwrite
+# or duplicate an existing pool.
+ensure_php_pool() { # $1 = 8.3
+  local _v="$1" _dir _sock
+  _dir="$(php_pool_dir "$_v")"
+  _sock="$(php_socket_path "$_v")"
+  if [ "$DRY_RUN" = "1" ]; then
+    say "[dry-run] Would ensure PHP $_v pool dir $_dir exists with a www pool"
+    say "[dry-run]   listening on $_sock (user $WEB_USER); created only if the"
+    say "[dry-run]   pool dir/www pool is missing — existing pools are never overwritten."
+    return 0
+  fi
+  mkdir -p "$_dir" "$(dirname "$_sock")"
+  if grep -rqsE "^[[:space:]]*listen[[:space:]]*=[[:space:]]*${_sock}[[:space:]]*$" "$_dir" 2>/dev/null; then
+    say "PHP $_v www pool already present in $_dir (shared socket $_sock)."
+    return 0
+  fi
+  if [ -e "$_dir/www.conf" ]; then
+    warn "PHP $_v $_dir/www.conf exists but does not listen on $_sock — leaving it untouched."
+    warn "phpMyAdmin/webmail may 502 until a pool listens on $_sock."
+    return 0
+  fi
+  cat > "$_dir/www.conf" <<EOF
+; Managed by LiraPanel installer — recreated because the default
+; PHP-FPM www pool was missing on this server. Safe to tune; the
+; installer never overwrites this file once it exists.
+[www]
+user = $WEB_USER
+group = $WEB_GROUP
+listen = $_sock
+listen.owner = $WEB_USER
+listen.group = $WEB_GROUP
+listen.mode = 0660
+pm = dynamic
+pm.max_children = 10
+pm.start_servers = 2
+pm.min_spare_servers = 1
+pm.max_spare_servers = 3
+EOF
+  chmod 0644 "$_dir/www.conf"
+  say "+ recreated missing PHP $_v www pool: $_dir/www.conf (socket $_sock, user $WEB_USER)"
+}
+
 # --- Banner ------------------------------------------------------------------
 say "============================================================"
 say " LiraPanel v$VERSION installer (single-server)"
@@ -1073,6 +1329,10 @@ fi
 # Panel hostname: flag / existing / tty prompt / IP-hostname fallback.
 # Asked before anything is installed or logged.
 resolve_panel_hostname
+
+# DNS/SSL gate before anything is installed (fix/retry/skip/quit on a
+# terminal; non-interactive stops with the exact fix, exit 4).
+panel_dns_preflight
 
 # --- Release files check ------------------------------------------------------
 step "Checking release files"
@@ -2085,7 +2345,7 @@ fi
 # --- v0.9.0: PostgreSQL state store + mTLS agent listener --------------------
 # Runs before the systemd units are (re)started, so on first start the
 # API can run its PostgreSQL store migration and bind the mTLS listener.
-step "v0.9.0 state store + agent transport (PostgreSQL / mTLS)"
+step "State store + agent transport (PostgreSQL / mTLS)"
 
 if [ "$RECORDED_POSTGRES" = "1" ]; then
   if [ "$PG_CUSTOM_URL" = "1" ]; then
@@ -2880,6 +3140,7 @@ if [ -n "$PHP_EXTRA_VERSIONS" ]; then
       warn "$_imagick not available for PHP $_phpv here — continuing without it."
     fi
     unset _imagick
+    ensure_php_pool "$_phpv"
     run_ok systemctl enable "$(php_service_name "$_phpv")"
     run_ok systemctl start "$(php_service_name "$_phpv")"
   done
@@ -3102,6 +3363,7 @@ else
   say "MariaDB not started (--without-mariadb: not installed by this run)."
 fi
 if [ "$WITH_PHP" = "1" ]; then
+  ensure_php_pool "$PHP_VERSION"
   run systemctl start "$PHP_FPM_SERVICE"
 else
   say "Base PHP-FPM not started (--without-php: not installed by this run)."
@@ -3110,6 +3372,11 @@ fi
 # is inactive (live audit: site php8.3, php8.3-fpm inactive, 8.4 active).
 for _v in 8.1 8.2 8.3 8.4 8.5; do
   if [ -d "$LIRA_PHP_ETC_ROOT/$_v" ]; then
+    # Only repair pools for versions whose FPM is really installed;
+    # a leftover /etc/php/<v> directory alone is not proof.
+    if [ "$DRY_RUN" = "1" ] || php_fpm_installed "$_v"; then
+      ensure_php_pool "$_v"
+    fi
     run_ok systemctl enable --now "$(php_service_name "$_v")"
   fi
 done
@@ -3364,22 +3631,110 @@ EOF
   say "+ wrote panel hostname vhost ($mode) for $host: $PANEL_HOSTNAME_VHOST_PATH"
 }
 
-# Attempt free Let's Encrypt SSL for the panel hostname. Never fatal:
-# DNS not pointing here yet (the common first-install case), a
-# provider firewall blocking port 80, or rate limits all leave the
-# panel working on the self-signed https://IP:2087 address, with the
-# exact reason printed and the in-panel SSL button still available.
-attempt_panel_ssl() {
-  local host="$INSTALL_PANEL_HOSTNAME" email_desc=""
-  if [ -z "$host" ] || reserved_panel_hostname "$host" || [ "$WITH_SSL" != "1" ]; then
-    say "Panel SSL: $PANEL_SSL_RESULT."
+# Activate HTTPS for the panel hostname after a certificate exists:
+# HTTPS hostname vhost + 2087/2083 pointed at the LE cert + nginx
+# reload-or-restart + env flag + API restart. Returns 1 if nginx -t
+# fails (nothing reloaded).
+activate_panel_https() { # $1 = hostname
+  local host="$1"
+  write_panel_hostname_vhost https
+  select_panel_tls_cert
+  repair_panel_vhost_placeholders
+  ensure_apps_include "$PANEL_VHOST_PATH"
+  ensure_apps_include "$PANEL_HOSTNAME_VHOST_PATH"
+  if ! nginx -t; then
+    PANEL_SSL_REASON="certificate exists for $host but nginx -t failed, so nginx was not reloaded (see the nginx error above)"
+    return 1
+  fi
+  run_ok systemctl reload-or-restart nginx
+  if grep -q '^LIRA_PANEL_HTTPS=' "$ENV_FILE" 2>/dev/null; then
+    sed -i 's/^LIRA_PANEL_HTTPS=.*/LIRA_PANEL_HTTPS=1/' "$ENV_FILE"
+  else
+    printf 'LIRA_PANEL_HTTPS=1
+' >> "$ENV_FILE"
+  fi
+  chmod 0600 "$ENV_FILE" || true
+  run_ok systemctl restart lirapanel-api
+  return 0
+}
+
+# Verify https://HOST:2087 with NO -k: this is exactly the browser
+# check (trusted chain + hostname match + not expired). Success here
+# is what "no SSL warning" means; anything else is not complete.
+verify_panel_https() { # $1 = hostname
+  local host="$1" i err=""
+  if [ "$DRY_RUN" = "1" ]; then
+    say "[dry-run] Would verify: curl -fsS https://$host:2087/ (no -k; must pass with no certificate warning)"
     return 0
   fi
-  if [ -f "/etc/letsencrypt/live/$host/fullchain.pem" ] && \
-     [ -f "/etc/letsencrypt/live/$host/privkey.pem" ]; then
-    PANEL_SSL_RESULT="existing Let's Encrypt cert for $host (reused)"
+  for i in 1 2 3 4 5; do
+    if err="$(curl -fsS --max-time 10 -o /dev/null "https://$host:2087/" 2>&1)"; then
+      PANEL_SSL_VERIFIED=1
+      say "Panel SSL verified: https://$host:2087 answers with a trusted certificate (no browser warning)."
+      return 0
+    fi
+    sleep 2
+  done
+  PANEL_SSL_REASON="https://$host:2087 did not verify: ${err:-curl failed}"
+  return 1
+}
+
+# Classify a certbot failure into the exact root cause + fix, from
+# certbot's own output. Prints the cause; never guesses beyond it.
+classify_certbot_failure() { # $1 = log file, $2 = hostname
+  local log="$1" host="$2"
+  if grep -qiE 'rate.?limit|too many (certificates|failed validations|requests)' "$log"; then
+    say "Root cause: Let's Encrypt RATE LIMIT for $host. Do NOT keep retrying —"
+    say "  failed-validation limits reset after about an hour, certificate"
+    say "  limits after about a week. Fix DNS/port 80 first, wait, then retry once."
+  elif grep -qiE 'CAA|caa' "$log"; then
+    say "Root cause: a DNS CAA record forbids Let's Encrypt for $host."
+    say "  Fix: remove the CAA record or add: 0 issue \"letsencrypt.org\"  then retry."
+  elif grep -qiE 'NXDOMAIN|no valid A records|DNS problem|Name or service not known|Could not resolve' "$log"; then
+    say "Root cause: DNS for $host does not resolve to this server yet."
+    panel_dns_fix_instructions "$host"
+  elif grep -qiE 'unauthorized|Invalid response|404|403' "$log"; then
+    say "Root cause: Let's Encrypt reached a web server for $host but the ACME"
+    say "  challenge file was not served (nginx vhost / webroot problem, or DNS"
+    say "  points at a different server / a proxy such as Cloudflare orange-cloud)."
+    say "  Check: the panel hostname vhost is enabled, $ACME_WEBROOT is readable,"
+    say "  and DNS is DNS-only (grey cloud). The installer self-test below shows"
+    say "  whether this server serves the challenge path locally."
+  elif grep -qiE 'Connection refused|connection reset|timed out|timeout|Timeout during connect|Network is unreachable' "$log"; then
+    say "Root cause: Let's Encrypt could not connect to $host on port 80"
+    say "  (connection refused / timed out). Usually the provider firewall or"
+    say "  security group blocks port 80, or nginx is not listening on 80."
+    say "  Fix: open 80/tcp (and 443/tcp) in the provider firewall AND this"
+    say "  server's firewall, check 'ss -ltn | grep :80', then retry."
+  else
+    say "Root cause: certbot failed — its exact error is in the log lines above"
+    say "  and in $log (full log: /var/log/letsencrypt/letsencrypt.log)."
+  fi
+}
+
+# Local ACME webroot self-test: prove this server's nginx serves the
+# challenge path for the panel hostname before blaming DNS/firewall.
+acme_webroot_selftest() { # $1 = hostname; 0 = served correctly
+  local host="$1" token="lirapanel-selftest-$$" got=""
+  mkdir -p "$ACME_WEBROOT/.well-known/acme-challenge" 2>/dev/null || return 1
+  printf '%s' "$token" > "$ACME_WEBROOT/.well-known/acme-challenge/$token" || return 1
+  chmod 0644 "$ACME_WEBROOT/.well-known/acme-challenge/$token" 2>/dev/null || true
+  got="$(curl -fsS --max-time 5 -H "Host: $host" \
+    "http://127.0.0.1/.well-known/acme-challenge/$token" 2>/dev/null || true)"
+  rm -f "$ACME_WEBROOT/.well-known/acme-challenge/$token"
+  [ "$got" = "$token" ]
+}
+
+# Attempt free Let's Encrypt SSL for the panel hostname, after nginx
+# and the firewall are up. When SSL is required (hostname given, not
+# skipped), failure is NOT a fake success: PANEL_SSL_ISSUED stays 0,
+# the exact reason + retry are printed, and the final box/exit code
+# report the install as incomplete (panel still reachable over
+# http://HOST/ and self-signed https://IP:2087 so it can be fixed).
+attempt_panel_ssl() {
+  local host="$INSTALL_PANEL_HOSTNAME" email_desc="" attempt log rc
+  if [ -z "$host" ] || reserved_panel_hostname "$host" || [ "$WITH_SSL" != "1" ] || [ "$PANEL_SSL_SKIPPED" = "1" ]; then
     say "Panel SSL: $PANEL_SSL_RESULT."
-    write_panel_hostname_vhost https
     return 0
   fi
   case "$ADMIN_EMAIL" in
@@ -3388,50 +3743,111 @@ attempt_panel_ssl() {
     *) email_desc="-m $ADMIN_EMAIL" ;;
   esac
   if [ "$DRY_RUN" = "1" ]; then
-    say "[dry-run] Would attempt free Let's Encrypt SSL for $host:"
+    say "[dry-run] Would re-check DNS for $host, self-test the ACME webroot"
+    say "[dry-run]   (http://127.0.0.1/.well-known/acme-challenge/ with Host: $host), then run:"
     say "[dry-run]   certbot certonly --webroot -w $ACME_WEBROOT -d $host --non-interactive --agree-tos --keep-until-expiring $email_desc"
-    say "[dry-run]   (needs the DNS A record for $host pointing at this server + port 80 reachable;"
-    say "[dry-run]    on success: HTTPS panel-hostname vhost, 2087/2083 pointed at the LE cert,"
-    say "[dry-run]    nginx reload, LIRA_PANEL_HTTPS=1, API restart; on failure: warning only,"
-    say "[dry-run]    self-signed https://$PANEL_DISPLAY_HOST:2087 keeps working.)"
-    PANEL_SSL_RESULT="dry-run: would attempt Let's Encrypt for $host"
+    say "[dry-run]   (log: /var/log/lirapanel-certbot.log; one retry only for a"
+    say "[dry-run]    transient connection failure, never for rate-limit/CAA/DNS)"
+    if [ "$PANEL_DNS_STATUS" = "points" ]; then
+      say "[dry-run] DNS points here, so a real install would issue the certificate,"
+      say "[dry-run]   switch https://$host:2087 to it, and verify with curl (no -k)"
+      say "[dry-run]   before reporting success. Box preview below shows that state."
+      PANEL_SSL_ISSUED=1; PANEL_SSL_VERIFIED=1
+      PANEL_SSL_RESULT="dry-run: DNS points here; would issue + verify Let's Encrypt for $host"
+    elif [ "$PANEL_DNS_STATUS" = "mismatch" ] || [ "$PANEL_DNS_STATUS" = "unresolved" ]; then
+      say "[dry-run] DNS does not point here ($PANEL_SSL_REASON), so a real install"
+      say "[dry-run]   would NOT call certbot and would NOT report success until SSL"
+      say "[dry-run]   is issued. Box preview below shows that incomplete state."
+      PANEL_SSL_RESULT="dry-run: would not issue SSL ($PANEL_SSL_REASON)"
+    else
+      PANEL_SSL_RESULT="dry-run: would attempt Let's Encrypt for $host after the DNS check"
+    fi
+    return 0
+  fi
+  # Existing, unexpired certificate: reuse + activate + verify.
+  if [ -f "/etc/letsencrypt/live/$host/fullchain.pem" ] && \
+     [ -f "/etc/letsencrypt/live/$host/privkey.pem" ] && \
+     openssl x509 -in "/etc/letsencrypt/live/$host/fullchain.pem" -noout -checkend 0 >/dev/null 2>&1; then
+    if activate_panel_https "$host" && verify_panel_https "$host"; then
+      PANEL_SSL_ISSUED=1
+      PANEL_SSL_RESULT="existing Let's Encrypt cert for $host (reused and verified)"
+      say "Panel SSL: $PANEL_SSL_RESULT."
+    else
+      PANEL_SSL_RESULT="existing Let's Encrypt cert for $host could not be activated/verified"
+      warn "Panel SSL FAILED: $PANEL_SSL_REASON"
+      panel_ssl_retry_instructions "$host"
+    fi
     return 0
   fi
   if ! command -v certbot >/dev/null 2>&1; then
-    PANEL_SSL_RESULT="skipped (certbot not found; self-signed panel cert used)"
-    warn "Panel SSL skipped: certbot not found. The panel keeps its self-signed certificate; issue SSL later from the panel once Certbot is installed."
+    PANEL_SSL_REASON="certbot is not installed, so no Let's Encrypt certificate could be issued"
+    PANEL_SSL_RESULT="FAILED (certbot not found)"
+    warn "Panel SSL FAILED: $PANEL_SSL_REASON. Re-run the installer with --with-ssl, or install certbot, then retry."
+    panel_ssl_retry_instructions "$host"
     return 0
   fi
-  step "Attempting free Let's Encrypt SSL for $host"
-  say "This needs the DNS A record for $host pointing at this server and port 80 reachable."
-  # shellcheck disable=SC2086 # email_desc is one or two fixed words
-  if certbot certonly --webroot -w "$ACME_WEBROOT" -d "$host" \
-       --non-interactive --agree-tos --keep-until-expiring $email_desc; then
-    write_panel_hostname_vhost https
-    select_panel_tls_cert
-    repair_panel_vhost_placeholders
-    ensure_apps_include "$PANEL_VHOST_PATH"
-    ensure_apps_include "$PANEL_HOSTNAME_VHOST_PATH"
-    if nginx -t; then
-      run_ok systemctl reload nginx
-      if grep -q '^LIRA_PANEL_HTTPS=' "$ENV_FILE" 2>/dev/null; then
-        sed -i 's/^LIRA_PANEL_HTTPS=.*/LIRA_PANEL_HTTPS=1/' "$ENV_FILE"
-      else
-        printf 'LIRA_PANEL_HTTPS=1\n' >> "$ENV_FILE"
-      fi
-      chmod 0600 "$ENV_FILE" || true
-      run_ok systemctl restart lirapanel-api
-      PANEL_SSL_RESULT="Let's Encrypt SSL issued for $host"
-      say "Panel SSL: $PANEL_SSL_RESULT. https://$host:2087 now has a clean certificate."
-    else
-      PANEL_SSL_RESULT="cert issued for $host but nginx -t failed (not reloaded; check the error above)"
-      warn "Panel SSL: $PANEL_SSL_RESULT."
-    fi
-  else
-    PANEL_SSL_RESULT="Let's Encrypt attempt failed for $host (self-signed panel cert used; check DNS A record + port 80, then issue SSL from the panel or re-run install.sh)"
-    warn "Panel SSL: $PANEL_SSL_RESULT."
-    warn "The panel itself is fine: open https://$PANEL_DISPLAY_HOST:2087 (browser warning expected) and log in as admin."
+  # DNS may have been fixed (or broken) since the preflight; check
+  # again so certbot is only called when it can succeed.
+  if ! check_panel_dns "$host"; then
+    PANEL_SSL_RESULT="FAILED (DNS does not point to this server)"
+    warn "Panel SSL FAILED: $PANEL_SSL_REASON. Certbot was not called (it cannot succeed until DNS points here)."
+    panel_dns_fix_instructions "$host"
+    panel_ssl_retry_instructions "$host"
+    return 0
   fi
+  say "DNS check OK: $host -> $PANEL_DNS_IPS (this server)."
+  # Port 80 / nginx vhost / webroot self-test before certbot.
+  run_ok systemctl reload-or-restart nginx
+  if acme_webroot_selftest "$host"; then
+    say "ACME webroot self-test OK: nginx serves /.well-known/acme-challenge/ for $host on port 80."
+  else
+    PANEL_SSL_REASON="local ACME self-test failed: nginx on this server did not serve http://$host/.well-known/acme-challenge/ from $ACME_WEBROOT (nginx vhost/webroot problem, or port 80 is taken by another service)"
+    PANEL_SSL_RESULT="FAILED (ACME webroot self-test)"
+    warn "Panel SSL FAILED: $PANEL_SSL_REASON."
+    warn "Check: nginx -t; ss -ltn | grep ':80 '; ls -la $ACME_WEBROOT/.well-known/acme-challenge/; journalctl -u nginx -n 50 --no-pager"
+    panel_ssl_retry_instructions "$host"
+    return 0
+  fi
+  step "Issuing free Let's Encrypt SSL for $host"
+  log="/var/log/lirapanel-certbot.log"
+  attempt=1
+  while [ "$attempt" -le 2 ]; do
+    # shellcheck disable=SC2086 # email_desc is one or two fixed words
+    if certbot certonly --webroot -w "$ACME_WEBROOT" -d "$host" \
+         --non-interactive --agree-tos --keep-until-expiring $email_desc \
+         > "$log" 2>&1; then
+      cat "$log"
+      if activate_panel_https "$host" && verify_panel_https "$host"; then
+        PANEL_SSL_ISSUED=1
+        PANEL_SSL_RESULT="Let's Encrypt SSL issued and verified for $host"
+        say "Panel SSL: $PANEL_SSL_RESULT. https://$host:2087 has no browser warning."
+      else
+        PANEL_SSL_RESULT="certificate issued for $host but activation/verification failed"
+        warn "Panel SSL FAILED: $PANEL_SSL_REASON"
+        panel_ssl_retry_instructions "$host"
+      fi
+      return 0
+    fi
+    rc=$?
+    cat "$log" >&2
+    # One retry only for transient connection failures; retrying a
+    # rate-limit, CAA, DNS or unauthorized failure only makes it worse.
+    if [ "$attempt" = "1" ] && grep -qiE 'Connection refused|connection reset|timed out|timeout|Timeout during connect' "$log" \
+       && ! grep -qiE 'rate.?limit|too many|CAA|NXDOMAIN|unauthorized' "$log"; then
+      warn "Certbot hit a transient connection failure (exit $rc) — checking nginx/port 80 and retrying once in 5 seconds. Log: $log"
+      run_ok systemctl reload-or-restart nginx
+      acme_webroot_selftest "$host" || warn "ACME webroot self-test still failing locally; retrying certbot once anyway so its log shows the current error."
+      sleep 5
+      attempt=2
+      continue
+    fi
+    break
+  done
+  PANEL_SSL_REASON="certbot failed for $host (exit ${rc:-unknown}); see $log and /var/log/letsencrypt/letsencrypt.log"
+  PANEL_SSL_RESULT="FAILED (certbot; see $log)"
+  warn "Panel SSL FAILED: $PANEL_SSL_REASON"
+  classify_certbot_failure "$log" "$host"
+  panel_ssl_retry_instructions "$host"
   return 0
 }
 
@@ -3898,17 +4314,23 @@ else
 fi
 
 if [ "$DRY_RUN" = "1" ]; then
-  say "[dry-run] nginx -t && systemctl reload nginx (previous panel vhost kept as lirapanel-panel.lirapanel-prev for rollback)"
+  say "[dry-run] nginx -t && systemctl reload-or-restart nginx (reload-or-restart, not reload: on a fresh install nginx may be inactive, and plain reload fails on an inactive unit; previous panel vhost kept as lirapanel-panel.lirapanel-prev for rollback)"
 elif nginx -t; then
-  run systemctl reload nginx
-  say "nginx reloaded: panel on https://<server-IP>:2087 (admin) and :2083 (user/reseller), 8080 redirects to 2087."
+  # reload-or-restart, not reload: fresh installs can have nginx
+  # installed+enabled but not yet active, and `systemctl reload
+  # nginx` fails on an inactive unit — under set -e that aborted the
+  # install here, before firewall/health/final box, even though the
+  # vhost was valid. reload-or-restart reloads when running and
+  # starts nginx when it is not (same fix as API provisioning).
+  run systemctl reload-or-restart nginx
+  say "nginx reloaded/started: panel on https://<server-IP>:2087 (admin) and :2083 (user/reseller), 8080 redirects to 2087."
 else
   warn "nginx -t FAILED with the new panel vhost — NOT reloading nginx."
   if [ -n "$PANEL_VHOST_PREV" ] && [ -f "$PANEL_VHOST_PREV" ]; then
     cp -a "$PANEL_VHOST_PREV" "$PANEL_VHOST_PATH"
     warn "Restored the previous panel vhost from $PANEL_VHOST_PREV."
     if nginx -t; then
-      run_ok systemctl reload nginx
+      run_ok systemctl reload-or-restart nginx
       warn "Previous panel vhost is live again. Fix the error above, then re-run install.sh."
     else
       warn "nginx -t still fails with the previous vhost — another site config is broken; nginx was not reloaded."
@@ -3917,10 +4339,6 @@ else
   echo "Panel nginx vhost failed validation; install aborted before firewall/health steps." >&2
   exit 1
 fi
-
-# v1.2.0: attempt free SSL for the panel hostname now that nginx is
-# serving its HTTP vhost + ACME challenge. Warning-only on failure.
-attempt_panel_ssl
 
 # --- SELinux (EL) / AppArmor (Debian/Ubuntu) -----------------------------------
 step "Mandatory access control ($([ "$OS_FAMILY" = "el" ] && echo SELinux || echo AppArmor))"
@@ -4048,6 +4466,12 @@ say "NOT opened on purpose: 8081 internal webmail bridge, 8090 panel"
 say "API, 8091 agent, Node/Python app ports, Redis 6379 and"
 say "PostgreSQL 5432. Those listen on 127.0.0.1 only; nginx proxies"
 say "the panel (2087/2083) and app domains publicly."
+
+# Panel SSL, only now that nginx serves the hostname HTTP vhost +
+# ACME challenge AND the firewall step has opened 80/443 (attempting
+# it before the firewall step failed on servers where ufw/firewalld
+# was already active). Completion is gated on verified SSL below.
+attempt_panel_ssl
 
 # --- Health checks ----------------------------------------------------------------------------
 step "Health checks"
@@ -4186,6 +4610,7 @@ say "Server IP: $SERVER_IP"
 # --dry-run it renders with a clearly-marked mock password.
 print_success_box() {
   local host="${PANEL_DISPLAY_HOST:-$SERVER_IP}" pw="" webmail_note=""
+  local title="" ssl_lines=""
   case "$host" in ""|"<your-server-IP>") host="$SERVER_IP" ;; esac
   if [ "$DRY_RUN" = "1" ]; then
     pw="<mock-password: a real install shows the generated password here, once>"
@@ -4195,10 +4620,38 @@ print_success_box() {
     pw="(unchanged — existing install, use your current password)"
   fi
   [ "$WITH_WEBMAIL" = "1" ] || webmail_note="  (enable with --with-webmail)"
+  if panel_ssl_required && [ "$PANEL_SSL_ISSUED" != "1" ]; then
+    title="⚠ LiraPanel v$VERSION installed, but panel SSL FAILED — NOT complete"
+    ssl_lines="║  SSL FAILED: ${PANEL_SSL_REASON:-certificate was not issued}
+║  The browser WILL warn 'not secure' on the HTTPS URLs above
+║  (self-signed certificate). Click Advanced -> Proceed to enter,
+║  or use the temporary HTTP access below (no warning, but NOT
+║  encrypted — sign in only to fix SSL, then use HTTPS):
+║    http://$INSTALL_PANEL_HOSTNAME/
+║  Fix: DNS A record for $INSTALL_PANEL_HOSTNAME must point to ${PANEL_SERVER_IPS%% *}
+║  (Cloudflare: DNS only / grey cloud), ports 80+443 open, then
+║  Settings -> Panel Domain -> 'Issue SSL & enable HTTPS', or
+║  re-run the installer with --hostname=$INSTALL_PANEL_HOSTNAME.
+║  Certbot log: /var/log/lirapanel-certbot.log"
+  elif [ "$PANEL_SSL_ISSUED" = "1" ]; then
+    title="✓ LiraPanel v$VERSION installed successfully"
+    ssl_lines="║  SSL: Let's Encrypt active and verified for $INSTALL_PANEL_HOSTNAME
+║  — open the panel by hostname, no browser warning. Opening by
+║  server IP will still warn (certificate name mismatch)."
+  else
+    title="✓ LiraPanel v$VERSION installed successfully"
+    ssl_lines="║  SSL: self-signed certificate — your browser WILL warn
+║  'not secure / certificate not trusted' on first open. That is
+║  expected: click Advanced -> Proceed to $host to enter.
+║  http://$SERVER_IP:8080 redirects to the Admin URL above.
+║  For no-warning HTTPS, point a hostname's DNS A record at
+║  $SERVER_IP, then Settings -> Panel Domain ->
+║  'Issue SSL & enable HTTPS'."
+  fi
   cat <<EOF
 
 ╔══════════════════════════════════════════════════════════════════
-║  ✓ LiraPanel v$VERSION installed successfully
+║  $title
 ║
 ║  Admin URL:    https://$host:2087
 ║  User URL:     https://$host:2083
@@ -4207,6 +4660,8 @@ print_success_box() {
 ║  WebMail URL:  https://$host:2083/webmail/$webmail_note
 ║
 ║  Admin email (also works for sign-in): $ADMIN_EMAIL
+║
+$ssl_lines
 ╚══════════════════════════════════════════════════════════════════
 Thank you for choosing LiraPanel — Free & Open Source Web Control | https://lirapanel.com
 EOF
@@ -4246,10 +4701,22 @@ EOF
  Panel TLS:      self-signed certificate ($PANEL_TLS_CERT).
                  Your browser WILL warn "not secure / certificate
                  not trusted" on first open — that is expected.
-                 Click Advanced -> Proceed to continue. The warning
-                 goes away once you set a panel domain + issue its
-                 Let's Encrypt SSL in the panel and re-run install.sh.
+                 Click Advanced -> Proceed to continue.
 EOF
+      if panel_ssl_required && [ "$PANEL_SSL_ISSUED" != "1" ]; then
+        cat <<EOF
+ Panel SSL:      FAILED — ${PANEL_SSL_REASON:-certificate was not issued}
+                 DNS status: $PANEL_DNS_STATUS (resolved: ${PANEL_DNS_IPS:-none}; this server: ${PANEL_SERVER_IPS:-$SERVER_IP})
+                 Temporary HTTP access (no warning, NOT encrypted):
+                 http://$INSTALL_PANEL_HOSTNAME/ — sign in only to fix SSL.
+                 Certbot log: /var/log/lirapanel-certbot.log
+                 (full log: /var/log/letsencrypt/letsencrypt.log)
+EOF
+        panel_dns_fix_instructions "$INSTALL_PANEL_HOSTNAME"
+        panel_ssl_retry_instructions "$INSTALL_PANEL_HOSTNAME"
+      else
+        panel_ssl_retry_instructions "$INSTALL_PANEL_HOSTNAME"
+      fi
       ;;
   esac
   if [ -n "$PANEL_HOSTNAME" ]; then
@@ -4322,11 +4789,11 @@ EOF
 
 if [ "$DRY_RUN" = "1" ]; then
   say ""
-  say "[dry-run] Success box preview (mock password — a real first install"
+  say "[dry-run] Final box preview (mock password — a real first install"
   say "[dry-run] shows the generated password once, terminal only):"
   print_success_box
   say ""
-  say "[dry-run] Would then print install details, the panel TLS note"
+  say "[dry-run] Would then print install details, the panel TLS/SSL note"
   say "[dry-run] ($PANEL_TLS_SOURCE), features and next steps. Nothing was changed."
   [ "$RECORDED_POSTGRES" = "1" ] && say "[dry-run] PostgreSQL password would be generated and stored only in $ENV_FILE (0600) — not printed here."
   [ "$RECORDED_MTLS" = "1" ] && say "[dry-run] mTLS enrollment instructions would be printed (docs/MTLS-REMOTE-AGENTS.md)."
@@ -4345,6 +4812,13 @@ fi
 
 if [ "$HEALTH_OK" != "1" ]; then
   echo "Install finished, but a health check failed. See warnings above and: journalctl -u lirapanel-api -n 100 --no-pager" >&2
+  exit 1
+fi
+if panel_ssl_required && { [ "$PANEL_SSL_ISSUED" != "1" ] || [ "$PANEL_SSL_VERIFIED" != "1" ]; }; then
+  echo "Install is NOT complete: panel SSL was not issued/verified for $INSTALL_PANEL_HOSTNAME." >&2
+  echo "Exact reason: ${PANEL_SSL_REASON:-unknown (see /var/log/lirapanel-certbot.log)}" >&2
+  echo "The panel is reachable at http://$INSTALL_PANEL_HOSTNAME/ (temporary, not encrypted) and https://$SERVER_IP:2087 (self-signed; Advanced -> Proceed) so you can fix it." >&2
+  panel_ssl_retry_instructions "$INSTALL_PANEL_HOSTNAME" >&2
   exit 1
 fi
 exit 0

@@ -225,7 +225,7 @@ export function DeveloperPage({ demo }: { demo: boolean }) {
       <Banner msg={msg} />
       {demo && <Banner msg={{ kind: "err", text: "Demo mode — Developer apps need a real install (Node: --with-node, Python venv is on by default)." }} />}
 
-      <section className={`${card} overflow-hidden`}>
+      <section data-section="apps" className={`${card} overflow-hidden`}>
         <SectionHead title="Apps (Node.js / Python / Ruby / Go / Bun)" onRefresh={() => void load()} />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-[13.5px]">
@@ -281,7 +281,7 @@ export function DeveloperPage({ demo }: { demo: boolean }) {
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className={`${card} p-5`}>
+        <section data-section="create-app" className={`${card} p-5`}>
           <h2 className="text-[15px] font-bold">Create app</h2>
           <form onSubmit={createApp} className="mt-4 space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -322,7 +322,7 @@ export function DeveloperPage({ demo }: { demo: boolean }) {
           </form>
         </section>
 
-        <section className={`${card} p-5`}>
+        <section data-section="deploy" className={`${card} p-5`}>
           <h2 className="text-[15px] font-bold">Deploy from Git</h2>
           <form onSubmit={createDeployment} className="mt-4 space-y-3">
             <label className="block"><span className={labelCls}>App</span>
@@ -352,7 +352,7 @@ export function DeveloperPage({ demo }: { demo: boolean }) {
         </section>
       </div>
 
-      <section className={`${card} overflow-hidden`}>
+      <section data-section="deployments" className={`${card} overflow-hidden`}>
         <SectionHead title="Deployments" onRefresh={() => void load()} />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-[13.5px]">
@@ -413,7 +413,7 @@ function WorkersSection({ demo }: { demo: boolean }) {
     if (res) { setName(""); setWorkingDir(""); await load(); }
   }
   return (
-    <section className={`${card} overflow-hidden`}>
+    <section data-section="workers" className={`${card} overflow-hidden`}>
       <SectionHead title="Queue workers" onRefresh={() => void load()} />
       <div className="px-5"><Banner msg={msg} /></div>
       <div className="overflow-x-auto">
@@ -582,7 +582,7 @@ export function CacheBackupsPage({ demo }: { demo: boolean }) {
       <Banner msg={msg} />
       {demo && <Banner msg={{ kind: "err", text: "Demo mode — cache and backup settings need a real install (Redis: --with-redis, S3 upload: --with-rclone)." }} />}
 
-      <section className={`${card} p-5`}>
+      <section data-section="cache" className={`${card} p-5`}>
         <div className="flex items-center">
           <h2 className="text-[15px] font-bold">Cache status</h2>
           <button className={`${btnGhost} ml-auto`} onClick={() => void load()}>↻ Refresh</button>
@@ -612,7 +612,7 @@ export function CacheBackupsPage({ demo }: { demo: boolean }) {
         </p>
       </section>
 
-      <section className={`${card} p-5`}>
+      <section data-section="cache-websites" className={`${card} p-5`}>
         <h2 className="text-[15px] font-bold">Per-website cache</h2>
         <form onSubmit={saveSiteCache} className="mt-4 space-y-3">
           <label className="block"><span className={labelCls}>Website</span>
@@ -637,7 +637,7 @@ export function CacheBackupsPage({ demo }: { demo: boolean }) {
         </form>
       </section>
 
-      <section className={`${card} overflow-hidden`}>
+      <section data-section="schedules" className={`${card} overflow-hidden`}>
         <SectionHead title="Backup schedules" onRefresh={() => void load()} />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-[13.5px]">
@@ -690,7 +690,7 @@ export function CacheBackupsPage({ demo }: { demo: boolean }) {
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className={`${card} overflow-hidden`}>
+        <section data-section="s3" className={`${card} overflow-hidden`}>
           <SectionHead title="S3 backup destinations" onRefresh={() => void load()} />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[420px] text-left text-[13.5px]">
@@ -735,7 +735,7 @@ export function CacheBackupsPage({ demo }: { demo: boolean }) {
           </form>
         </section>
 
-        <section className={`${card} p-5`}>
+        <section data-section="encrypted" className={`${card} p-5`}>
           <h2 className="text-[15px] font-bold">Upload / encrypt a backup</h2>
           <div className="mt-4 space-y-3">
             <label className="block"><span className={labelCls}>Backup</span>
@@ -882,7 +882,7 @@ export function PluginsRemotePage({ demo }: { demo: boolean }) {
       <Banner msg={msg} />
       {demo && <Banner msg={{ kind: "err", text: "Demo mode — plugins and remote jobs need a real install and a registered remote server." }} />}
 
-      <section className={`${card} overflow-hidden`}>
+      <section data-section="plugins" className={`${card} overflow-hidden`}>
         <SectionHead title="Plugins" onRefresh={() => void load()} />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-[13.5px]">
@@ -946,7 +946,7 @@ export function PluginsRemotePage({ demo }: { demo: boolean }) {
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className={`${card} p-5`}>
+        <section data-section="install-plugin" className={`${card} p-5`}>
           <h2 className="text-[15px] font-bold">Install plugin from manifest</h2>
           <div className="mt-4 space-y-3">
             <label className="block"><span className={labelCls}>Paste manifest JSON (optional — fills the fields)</span>
@@ -974,7 +974,7 @@ export function PluginsRemotePage({ demo }: { demo: boolean }) {
           </form>
         </section>
 
-        <section className={`${card} p-5`}>
+        <section data-section="remote-jobs" className={`${card} p-5`}>
           <h2 className="text-[15px] font-bold">Run a remote job</h2>
           <form onSubmit={createJob} className="mt-4 space-y-3">
             <label className="block"><span className={labelCls}>Server</span>
@@ -1000,7 +1000,7 @@ export function PluginsRemotePage({ demo }: { demo: boolean }) {
         </section>
       </div>
 
-      <section className={`${card} overflow-hidden`}>
+      <section data-section="remote-jobs-list" className={`${card} overflow-hidden`}>
         <SectionHead title="Remote jobs" onRefresh={() => void load()} />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-[13.5px]">

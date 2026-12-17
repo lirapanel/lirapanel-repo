@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // rc21/rc22: stylish modern login screens — PanelLogin + WebmailLogin.
 //
-// the project owner (rc21): the panel login page must be more stylish/modern, with a
+// Salman (rc21): the panel login page must be more stylish/modern, with a
 // clear Webmail Login link on it, and the webmail login page must look
 // like a proper hosting-panel login (matching design), not a bare form.
 //
@@ -15,16 +15,16 @@
 //   POST /api/v1/public/webmail/login  {email,password}
 //     -> {ok,redirect_url} or an error envelope {error:{message,code}}.
 //   GET  /api/v1/branding              -> white-label name / login message.
-// the project owner rc21: NO forgot-password link and NO 2FA field on the clean
+// Salman rc21: NO forgot-password link and NO 2FA field on the clean
 // login page (email + password + Webmail link only). 2FA is enabled
 // inside the panel; only after credentials submit, if the account has
 // 2FA on, does the next step ask for the code.
 //
-// rc22 (the project owner): NO demo preview on the login page at all — no
+// rc22 (Salman): NO demo preview on the login page at all — no
 // demo section, no demo role buttons. If the API is offline,
 // sign-in simply shows an honest connection error.
 //
-// rc24 (the project owner): admin signs in only on HTTPS port 2087, customer /
+// rc24 (Salman): admin signs in only on HTTPS port 2087, customer /
 // reseller only on HTTPS port 2083. PanelLogin reads window.location.port
 // to label itself and link to the other port; a backend
 // "wrong_panel_port" error is rendered with a clickable link to the
@@ -36,7 +36,7 @@
 // the logo and small glyphs are handwritten inline SVG.
 import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { api, ApiError, setToken } from "./api";
-import { brand } from "./config/brand";
+import { brand, normalizePanelVersion } from "./config/brand";
 import { LanguageSelector, useI18n } from "./i18n";
 import { StockIcon } from "./stock-icons";
 import { Spinner, errText } from "./ui";
@@ -61,8 +61,8 @@ function storeRememberedEmail(key: string, email: string | null) {
 /** White-label branding for the login screens (name + login message).
  *  Falls back to the build-time brand when the API is offline; a backend
  *  still reporting the old working name must not resurrect it. */
-function useLoginBrand(): { name: string; loginMessage: string } {
-  const [state, setState] = useState({ name: brand.name, loginMessage: "" });
+function useLoginBrand(): { name: string; loginMessage: string; version: string } {
+  const [state, setState] = useState({ name: brand.name, loginMessage: "", version: brand.version });
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -78,6 +78,9 @@ function useLoginBrand(): { name: string; loginMessage: string } {
         setState({
           name: clean(d.logo_text) || clean(d.panel_name) || brand.name,
           loginMessage: typeof d.login_message === "string" ? d.login_message.trim() : "",
+          // Same single version source as the panel (API panel_version,
+          // validated, brand.version fallback).
+          version: normalizePanelVersion(d.panel_version),
         });
       } catch { /* offline/demo: keep build-time brand */ }
     })();
@@ -257,10 +260,10 @@ function HeroPreview({ variant }: { variant: "panel" | "webmail" }) {
 }
 
 function AuthShell({
-  dark, setDark, variant, brandName, eyebrow, headline, copy, features, badges, children,
+  dark, setDark, variant, brandName, version = brand.version, eyebrow, headline, copy, features, badges, children,
 }: {
   dark: boolean; setDark: (d: boolean) => void; variant: "panel" | "webmail";
-  brandName: string; eyebrow: string; headline: ReactNode; copy: string;
+  brandName: string; version?: string; eyebrow: string; headline: ReactNode; copy: string;
   features: HeroFeature[]; badges: HeroBadge[]; children: ReactNode;
 }) {
   return (
@@ -311,7 +314,7 @@ function AuthShell({
         </div>
 
         <p className="relative mt-7 hidden text-[12px] font-medium text-slate-500 dark:text-white/40 lg:block">
-          {brandName} {brand.subtitle} v{brand.version} · {brand.milestone} · {brand.tagline}
+          {brandName} {brand.subtitle} v{version} · {brand.milestone} · {brand.tagline}
         </p>
       </section>
 
@@ -326,7 +329,7 @@ function AuthShell({
             {children}
           </div>
           <p className="mt-4 text-center text-[12px] font-medium text-slate-400 dark:text-slate-500">
-            {brandName} {brand.subtitle} v{brand.version} · AGPL-3.0 open source
+            {brandName} {brand.subtitle} v{version} · AGPL-3.0 open source
           </p>
         </div>
       </section>
@@ -420,7 +423,7 @@ export function PanelLogin({ dark, setDark, onLogin }: {
   onLogin: () => void;
 }) {
   const { t } = useI18n();
-  const { name: brandName, loginMessage } = useLoginBrand();
+  const { name: brandName, loginMessage, version: panelVersion } = useLoginBrand();
   const [email, setEmail] = useState(() => rememberedEmail(REMEMBER_PANEL_KEY));
   const [remember, setRemember] = useState(() => rememberedEmail(REMEMBER_PANEL_KEY) !== "");
   const [password, setPassword] = useState("");
@@ -460,7 +463,7 @@ export function PanelLogin({ dark, setDark, onLogin }: {
 
   return (
     <AuthShell
-      dark={dark} setDark={setDark} variant="panel" brandName={brandName}
+      dark={dark} setDark={setDark} variant="panel" brandName={brandName} version={panelVersion}
       eyebrow={portKind === "admin" ? "Admin sign in"
         : portKind === "user" ? "Customer / reseller sign in"
         : "Hosting control panel"}
@@ -654,7 +657,7 @@ const pickStr = (r: Rec, ...keys: string[]): string => {
 export function WebmailLogin({ dark, setDark, onBack }: {
   dark: boolean; setDark: (d: boolean) => void; onBack: () => void;
 }) {
-  const { name: brandName } = useLoginBrand();
+  const { name: brandName, version: panelVersion } = useLoginBrand();
   const [email, setEmail] = useState(() => rememberedEmail(REMEMBER_WEBMAIL_KEY));
   const [remember, setRemember] = useState(() => rememberedEmail(REMEMBER_WEBMAIL_KEY) !== "");
   const [password, setPassword] = useState("");
@@ -752,7 +755,7 @@ export function WebmailLogin({ dark, setDark, onBack }: {
 
   return (
     <AuthShell
-      dark={dark} setDark={setDark} variant="webmail" brandName={brandName}
+      dark={dark} setDark={setDark} variant="webmail" brandName={brandName} version={panelVersion}
       eyebrow="WebMail"
       headline={<>Your mail.<br />Anywhere you<br /><span className="text-pine-700 dark:text-mint-400">sign in.</span></>}
       copy={`Read and send email for your domain from any browser with ${brandName} WebMail — no mail app to install, nothing to configure.`}

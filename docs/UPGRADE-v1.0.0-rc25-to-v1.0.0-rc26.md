@@ -1,6 +1,6 @@
 # Upgrade rc25 -> rc26
 
-the project owner: beside the logo write "LiraPanel" with "Web Panel"
+Salman: beside the logo write "LiraPanel" with "Web Panel"
 underneath it. rc26 removes "Community edition" from the logo,
 sidebar and login branding (login hero, sign-in card footer and
 sidebar footer now read "LiraPanel Web Panel"). Edition

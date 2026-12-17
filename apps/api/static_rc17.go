@@ -3,7 +3,7 @@ package main
 
 // rc17 static file serving for the built web UI.
 //
-// Why this exists: the project owner saw the dashboard folder icons arrive with a
+// Why this exists: Salman saw the dashboard folder icons arrive with a
 // delay after login and asked whether a CDN or third party was involved.
 // It was not — the icons were self-hosted — but each of the 105 tiles was
 // its own /icons/<slug>.png request, and this server sent no cache headers

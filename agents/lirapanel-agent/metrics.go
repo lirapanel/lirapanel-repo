@@ -14,26 +14,81 @@ import (
 // (/proc on Linux). No values are fabricated: fields that cannot be read
 // on the current OS are left at zero and noted in Notes.
 type Metrics struct {
-	Hostname      string    `json:"hostname"`
-	OS            string    `json:"os"`
-	Arch          string    `json:"arch"`
-	CPUCount      int       `json:"cpu_count"`
+	Hostname string `json:"hostname"`
+	OS       string `json:"os"`
+	Arch     string `json:"arch"`
+	CPUCount int    `json:"cpu_count"`
+	// CPUPercent is a real /proc/stat delta sample (same method as
+	// the panel API), not load-derived. Memory/DiskPercent are
+	// computed from raw bytes, not the truncated GB/MB fields.
+	CPUPercent    float64   `json:"cpu_percent"`
 	Load1         float64   `json:"load1"`
 	Load5         float64   `json:"load5"`
 	Load15        float64   `json:"load15"`
 	MemoryTotalMB uint64    `json:"memory_total_mb"`
 	MemoryUsedMB  uint64    `json:"memory_used_mb"`
+	MemoryPercent float64   `json:"memory_percent"`
 	DiskTotalGB   uint64    `json:"disk_total_gb"`
 	DiskUsedGB    uint64    `json:"disk_used_gb"`
+	DiskPercent   float64   `json:"disk_percent"`
 	UptimeSeconds uint64    `json:"uptime_seconds"`
 	CollectedAt   time.Time `json:"collected_at"`
 	Notes         []string  `json:"notes,omitempty"`
+}
+
+// readCPUCounters returns idle/total jiffies from /proc/stat.
+func readCPUCounters() (idle, total uint64, ok bool) {
+	data, err := os.ReadFile("/proc/stat")
+	if err != nil {
+		return 0, 0, false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "cpu ") {
+			f := strings.Fields(line)[1:]
+			for i, v := range f {
+				n, _ := strconv.ParseUint(v, 10, 64)
+				total += n
+				if i == 3 || i == 4 { // idle + iowait
+					idle += n
+				}
+			}
+			return idle, total, total > 0
+		}
+	}
+	return 0, 0, false
+}
+
+// cpuPercentSample measures real CPU utilisation over a short
+// interval, matching the panel API's method. The heartbeat used to
+// report load1/cpu_count*100 as "cpu_percent", which disagreed with
+// every other CPU figure in the panel (load is a queue length, not
+// utilisation).
+func cpuPercentSample() (float64, bool) {
+	idle1, total1, ok := readCPUCounters()
+	if !ok {
+		return 0, false
+	}
+	time.Sleep(250 * time.Millisecond)
+	idle2, total2, ok := readCPUCounters()
+	if !ok || total2 <= total1 {
+		return 0, false
+	}
+	dTotal, dIdle := total2-total1, idle2-idle1
+	if dIdle > dTotal {
+		dIdle = dTotal
+	}
+	return float64(dTotal-dIdle) / float64(dTotal) * 100, true
 }
 
 func CollectMetrics() Metrics {
 	m := Metrics{Arch: runtime.GOARCH, CPUCount: runtime.NumCPU(), CollectedAt: time.Now().UTC()}
 	m.Hostname, _ = os.Hostname()
 	m.OS = osRelease()
+	if pct, ok := cpuPercentSample(); ok {
+		m.CPUPercent = pct
+	} else {
+		m.Notes = append(m.Notes, "cpu percent unavailable on this OS")
+	}
 	if data, err := os.ReadFile("/proc/loadavg"); err == nil {
 		f := strings.Fields(string(data))
 		if len(f) >= 3 {
@@ -63,6 +118,9 @@ func CollectMetrics() Metrics {
 		if total >= available {
 			m.MemoryUsedMB = (total - available) / 1024
 		}
+		if total > 0 && total >= available {
+			m.MemoryPercent = float64(total-available) / float64(total) * 100
+		}
 	} else {
 		m.Notes = append(m.Notes, "memory info unavailable on this OS")
 	}
@@ -80,6 +138,9 @@ func CollectMetrics() Metrics {
 		m.DiskTotalGB = total / (1024 * 1024 * 1024)
 		if total >= free {
 			m.DiskUsedGB = (total - free) / (1024 * 1024 * 1024)
+			if total > 0 {
+				m.DiskPercent = float64(total-free) / float64(total) * 100
+			}
 		}
 	} else {
 		m.Notes = append(m.Notes, "disk info unavailable")

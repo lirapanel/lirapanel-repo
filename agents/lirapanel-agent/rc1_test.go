@@ -74,12 +74,12 @@ func TestRC1WebsiteCreateEnablesPoolAndReloads(t *testing.T) {
 		t.Fatalf("nginx args: %s", nginxArgs)
 	}
 	systemctlArgs, _ := os.ReadFile(filepath.Join(dir, "systemctl.args"))
-	for _, want := range []string{"reload php8.3-fpm", "reload nginx"} {
+	for _, want := range []string{"reload-or-restart php8.3-fpm", "reload-or-restart nginx"} {
 		if !strings.Contains(string(systemctlArgs), want) {
 			t.Fatalf("systemctl args missing %q: %s", want, systemctlArgs)
 		}
 	}
-	if result.Data.(map[string]string)["nginx_reload"] != "systemctl reload nginx" ||
+	if result.Data.(map[string]string)["nginx_reload"] != "systemctl reload-or-restart nginx" ||
 		result.Data.(map[string]string)["php_pool_path"] == "" || result.Data.(map[string]string)["enabled_path"] == "" {
 		t.Fatalf("result data: %+v", result.Data)
 	}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# LiraPanel v1.2.1 installer hostname test (dry-run only, mocked OS).
+# LiraPanel v1.2.3 installer hostname test (dry-run only, mocked OS).
 #
 # Verifies: --hostname=HOST and --hostname HOST, normalisation,
 # invalid-hostname refusal, IP hostname handling, non-interactive
@@ -35,6 +35,11 @@ dry() {
 }
 
 # --- --hostname flag ---------------------------------------------------
+# Simulate DNS A pointing at this server, so the SSL gate previews a
+# verified Let's Encrypt success box (mismatch cases are in
+# installer-fresh-test.sh).
+export LIRAPANEL_SERVER_IPS_OVERRIDE="203.0.113.10"
+export LIRAPANEL_PANEL_DNS_IPS_OVERRIDE="203.0.113.10"
 D="$(dry flag_eq --hostname=panel.example.com --with-webmail)"
 check "flag= exit 0" "$D" "exit=0"
 check "flag= hostname source" "$D" "Panel hostname: panel.example.com (source: flag)"
@@ -47,7 +52,9 @@ check "box username admin" "$D" "Username:     admin"
 check "box webmail url" "$D" "WebMail URL:  https://panel.example.com:2083/webmail/"
 check "box mock password" "$D" "Password:     <mock-password:"
 check "box credit" "$D" "Thank you for choosing LiraPanel — Free & Open Source Web Control | https://lirapanel.com"
-check "box version" "$D" "LiraPanel v1.2.1 installed successfully"
+check "box version" "$D" "LiraPanel v1.2.3 installed successfully"
+check "box ssl verified" "$D" "SSL: Let's Encrypt active and verified for panel.example.com"
+check "dns preflight ok" "$D" "DNS check OK: panel.example.com -> 203.0.113.10"
 
 D="$(dry flag_space --hostname panel2.example.com)"
 check "flag space form" "$D" "Panel hostname: panel2.example.com (source: flag)"

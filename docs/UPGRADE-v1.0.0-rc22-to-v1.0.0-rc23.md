@@ -4,7 +4,7 @@ Release candidate, test VPS only — not production-ready.
 
 ## What changed
 
-- **Docker install: HTTP/HTTPS choice that really works** (the project owner).
+- **Docker install: HTTP/HTTPS choice that really works** (Salman).
   The install form now has an Access choice. **HTTPS** publishes the
   app at `https://<panel-hostname>:<port>/` through a dedicated nginx
   reverse-proxy port that preserves the root path (Uptime Kuma, n8n
@@ -53,7 +53,7 @@ Release candidate, test VPS only — not production-ready.
   `GET|POST /api/v1/platform/install-command`. See
   `docs/INSTALL-COMMAND-BUILDER.md`.
 
-## Fresh install (the project owner's path)
+## Fresh install (Salman's path)
 
 ```bash
 unzip lirapanel-v1.0.0-rc23-vps-test.zip && cd lirapanel-v1.0.0-rc23

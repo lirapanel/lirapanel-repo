@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// rc15 dashboard right-side stats rail (the project owner: feature tiles stay in
+// rc15 dashboard right-side stats rail (Salman: feature tiles stay in
 // the middle, add a bar on the right showing storage, health, email
 // and other things — cPanel-style right stats column).
 //
@@ -175,8 +175,11 @@ const emptyRail: RailData = {
 };
 
 /* ---------------- admin rail ---------------- */
-export function DashboardRail({ demo, go, overview, servers, websites }: {
+export function DashboardRail({ demo, go, overview, servers, websites, metrics: sharedMetrics }: {
   demo: boolean; go: Go; overview: Overview; servers: Server[]; websites: Website[];
+  /** v1.2.3: the dashboard's own metrics object, shared so the header,
+   *  rail and Server Health always show the same CPU avg value. */
+  metrics?: SystemMetrics | null;
 }) {
   const [data, setData] = useState<RailData>(demo ? {
     ...emptyRail, metrics: demoMetrics, services: demoServices,
@@ -228,7 +231,7 @@ export function DashboardRail({ demo, go, overview, servers, websites }: {
     return () => window.clearInterval(id);
   }, [load]);
 
-  const m = data.metrics;
+  const m = sharedMetrics ?? data.metrics;
   const diskPct = m ? m.disk_percent : overview.avg_disk_percent || null;
   const cpuPct = m ? m.cpu_percent : overview.avg_cpu_percent || null;
   const memPct = m ? m.memory_percent : overview.avg_memory_percent || null;
@@ -328,7 +331,7 @@ export function DashboardRail({ demo, go, overview, servers, websites }: {
       <RailCard icon="chart-up" title="Health"
         action={<button type="button" className={btnGhost} onClick={() => go("monitoring:service-monitor")}>Monitor →</button>}>
         <div className="space-y-3">
-          <Meter label="CPU" pct={cpuPct}
+          <Meter label="CPU avg" pct={cpuPct}
             value={cpuPct === null ? "not reported" : `${Math.round(clampPct(cpuPct))}%${m ? ` · load ${m.load1.toFixed(2)}` : ""}`} />
           <Meter label="Memory (RAM)" pct={memPct}
             value={m

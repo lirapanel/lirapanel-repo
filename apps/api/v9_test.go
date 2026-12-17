@@ -147,7 +147,7 @@ func TestV9MTLSHandshake(t *testing.T) {
 
 func TestV9MTLSMainListenerGateAndAdmin(t *testing.T) {
 	t.Setenv("LIRA_MTLS_ENABLED", "1")
-	certDir := t.TempDir(); t.Setenv("LIRA_CERT_DIR", certDir); t.Setenv("VELO_CERT_DIR", certDir)
+	t.Setenv("LIRA_CERT_DIR", t.TempDir())
 	_, h := v9App()
 	// Agent endpoint on the plain listener is refused when mTLS is on.
 	code, out := do(t, h, "POST", "/api/v1/agent/heartbeat", "sometoken", `{}`)
@@ -170,7 +170,7 @@ func TestV9MTLSMainListenerGateAndAdmin(t *testing.T) {
 	if len(revoked) != 1 || revoked[0] != "12345" {
 		t.Fatalf("revoked list: %v", revoked)
 	}
-	t.Setenv("LIRA_CERT_DIR", certDir); t.Setenv("VELO_CERT_DIR", certDir); t.Setenv("LIRA_DATA_DIR", certDir); t.Setenv("VELO_DATA_DIR", certDir) // Rotate: files written, no private key in the response.
+	// Rotate: files written, no private key in the response.
 	code, out = do(t, h, "POST", "/api/v1/system/mtls", token,
 		`{"action":"rotate","hostname":"panel.example.com"}`)
 	if code != 200 {

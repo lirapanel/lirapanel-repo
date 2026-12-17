@@ -394,8 +394,27 @@ func (a *app) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	body.PHPVersion = strings.TrimSpace(body.PHPVersion)
 	if body.PHPVersion == "" {
 		body.PHPVersion = "8.3"
+		if a.prov != nil {
+			body.PHPVersion = a.prov.defaultPHPVersion()
+		}
+	}
+	if !phpVersionRe.MatchString(body.PHPVersion) {
+		writeError(w, r, http.StatusBadRequest, "validation",
+			"php_version must look like 8.2, 8.3 or 8.4")
+		return
+	}
+	// A non-default version must actually be installed, exactly like
+	// the PHP-version switch endpoint. The default version is always
+	// allowed: on a --without-php / fresh install the site is created
+	// on the shared socket instead of failing (v1.2.3 regression).
+	if a.prov != nil && body.PHPVersion != a.prov.defaultPHPVersion() &&
+		!a.prov.phpVersionInstalled(body.PHPVersion) {
+		writeError(w, r, http.StatusConflict, "php_not_installed",
+			"PHP "+body.PHPVersion+" is not installed. Install it in PHP Manager first, or create the website with PHP "+a.prov.defaultPHPVersion()+".")
+		return
 	}
 	ownerID, ok := a.resolveOwner(w, r, body.OwnerID)
 	if !ok {
@@ -408,9 +427,14 @@ func (a *app) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 	docRoot := "/var/www/" + body.Domain + "/public_html"
 	status, msg := "active", "Nginx vhost + PHP-FPM + document root created. Point DNS A record to this server, then open http://"+body.Domain
 	if a.prov != nil {
-		if err := a.prov.CreateWebsite(r.Context(), body.Domain); err != nil {
+		if err := a.prov.CreateWebsiteWithPHP(r.Context(), body.Domain, body.PHPVersion); err != nil {
 			a.job(orgForCreate(user, body.OrganizationID), "website.create", body.Domain, "failed", err.Error())
-			writeError(w, r, http.StatusBadGateway, "provision_failed", err.Error())
+			// 500, not 502: provisioning runs on this server, there is
+			// no upstream gateway. The provisioner has already rolled
+			// back pool/vhost, so the message names the exact cause
+			// and the user can fix it and retry the same domain.
+			writeError(w, r, http.StatusInternalServerError, "provision_failed",
+				"Website creation failed: "+err.Error())
 			return
 		}
 		docRoot = a.prov.docRoot(body.Domain)

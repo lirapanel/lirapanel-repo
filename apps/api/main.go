@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const version = "1.2.1"
+const version = "1.2.3"
 
 // appName is the product name. LiraPanel is the final name (rc2);
 // APP_NAME still overrides it for white-label installs.

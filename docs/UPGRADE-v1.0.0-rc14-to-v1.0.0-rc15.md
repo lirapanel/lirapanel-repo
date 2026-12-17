@@ -2,7 +2,7 @@
 
 Release candidate for a test VPS only — not production-ready.
 
-## What changed (the project owner, 2026-12-16)
+## What changed (Salman, 2026-12-16)
 
 Dashboard layout: the feature tiles stay in the middle and a
 cPanel-style **right-side stats rail** (~330 px, sticky on desktop)

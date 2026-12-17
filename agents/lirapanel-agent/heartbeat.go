@@ -22,23 +22,15 @@ import (
 
 func heartbeatPayload() map[string]any {
 	m := CollectMetrics()
-	pct := func(used, total uint64) float64 {
-		if total == 0 {
-			return 0
-		}
-		return float64(used) / float64(total) * 100
-	}
-	cpu := 0.0
-	if m.CPUCount > 0 {
-		cpu = m.Load1 / float64(m.CPUCount) * 100
-		if cpu > 100 {
-			cpu = 100
-		}
-	}
+	// Real sampled percents from CollectMetrics (CPU from /proc/stat
+	// delta, memory/disk from raw bytes) — the same figures the
+	// panel API reports for the local server. Load average is not
+	// CPU utilisation and truncated GB fields made disk_percent
+	// jump in whole-GB steps.
 	return map[string]any{
 		"hostname": m.Hostname, "agent_version": version, "os": m.OS,
-		"cpu_percent": cpu, "memory_percent": pct(m.MemoryUsedMB, m.MemoryTotalMB),
-		"disk_percent":   pct(m.DiskUsedGB, m.DiskTotalGB),
+		"cpu_percent": m.CPUPercent, "memory_percent": m.MemoryPercent,
+		"disk_percent":   m.DiskPercent,
 		"uptime_seconds": int64(m.UptimeSeconds),
 	}
 }

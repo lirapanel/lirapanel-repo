@@ -491,7 +491,7 @@ export function AccessCard({ title, icon, url, adminUrl, rows, hint, onClose, st
 }
 
 /* ---------------- rc18 error boundary: never a blank page ----------------
- * the project owner rc17: after Add Website the panel showed a blank page. A render
+ * Salman rc17: after Add Website the panel showed a blank page. A render
  * throw anywhere unmounted the whole React tree. This boundary catches it,
  * keeps the shell alive (when placed inside App) and offers recovery. */
 export class ErrorBoundary extends Component<

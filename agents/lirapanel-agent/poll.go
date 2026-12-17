@@ -179,7 +179,7 @@ func processJob(job remoteJob, secret string, now time.Time) (CommandResult, err
 // LIRA_NGINX_SITES_AVAILABLE (default /etc/nginx/sites-available),
 // enabled by symlink into LIRA_NGINX_SITES_ENABLED (default
 // /etc/nginx/sites-enabled), then `nginx -t` and a reload
-// (`systemctl reload nginx` when LIRA_SYSTEMCTL_BIN is set, else
+// (`systemctl reload-or-restart nginx` when LIRA_SYSTEMCTL_BIN is set, else
 // `nginx -s reload`; LIRA_AGENT_NO_RELOAD=1 skips the reload, e.g. in
 // tests). No shell is ever used.
 //
@@ -343,7 +343,7 @@ func createWebsite(domain string) CommandResult {
 	}
 	systemctlBin := getenv("LIRA_SYSTEMCTL_BIN")
 	if svc := getenv("LIRA_PHP_FPM_SERVICE"); svc != "" && poolPath != "" && systemctlBin != "" {
-		if out, err := runAgentCmd(systemctlBin, "reload", svc); err != nil {
+		if out, err := runAgentCmd(systemctlBin, "reload-or-restart", svc); err != nil {
 			data["php_fpm_reload"] = "failed"
 			return CommandResult{Command: "website.create", Status: "failed",
 				Message: "site files are in place and nginx -t passed, but reloading PHP-FPM (" +
@@ -355,8 +355,8 @@ func createWebsite(domain string) CommandResult {
 	var reloadOut string
 	var reloadErr error
 	if systemctlBin != "" {
-		reloadOut, reloadErr = runAgentCmd(systemctlBin, "reload", "nginx")
-		data["nginx_reload"] = "systemctl reload nginx"
+		reloadOut, reloadErr = runAgentCmd(systemctlBin, "reload-or-restart", "nginx")
+		data["nginx_reload"] = "systemctl reload-or-restart nginx"
 	} else {
 		reloadOut, reloadErr = runAgentCmd(nginxBin, "-s", "reload")
 		data["nginx_reload"] = "nginx -s reload"

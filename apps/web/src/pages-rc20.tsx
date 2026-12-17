@@ -459,7 +459,7 @@ export function IpManagementPage({ demo, role }: { demo: boolean; role: PanelRol
             if (ok) setAddForm({ address: "", label: "", mode: "shared", rdns: "", iface: "" });
           }}>
             <label><span className={labelCls}>IP address</span>
-              <input required value={addForm.address} placeholder="93.184.216.37 or 2606:4700:4700::10"
+              <input required value={addForm.address} placeholder="93.184.216.34 or 2606:4700:4700::10"
                 onChange={(e) => setAddForm({ ...addForm, address: e.target.value })}
                 className={`${inputCls} font-mono`} /></label>
             <label><span className={labelCls}>Label</span>

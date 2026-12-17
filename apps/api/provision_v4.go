@@ -594,29 +594,46 @@ func ZoneFile(zone string, serial int64, records []DNSRecord) string {
 }
 
 // SyncZone writes the zone file + BIND include, validates with
-// named-checkzone when present, and reloads BIND when running.
+// named-checkzone when present, and reloads BIND when running. On
+// any failure the previous zone file + include are restored: leaving
+// a rejected zone file (and an include referencing it) on disk broke
+// BIND on its next reload and made the panel retry conflict.
 func (p *Provisioner) SyncZone(ctx context.Context, zone string, serial int64, records []DNSRecord, allZones []string) error {
+	if !validDomain(zone) {
+		return fmt.Errorf("invalid zone %q", zone)
+	}
 	cfg := p.v4()
 	path := filepath.Join(cfg.BindDir, "db."+zone)
-	if err := writeFileAtomic(path, []byte(ZoneFile(zone, serial, records)), 0o644); err != nil {
+	incPath := filepath.Join(cfg.BindDir, "named.conf.lirapanel")
+	zoneSnap := snapshotFile(path)
+	incSnap := snapshotFile(incPath)
+	rollback := func(err error) error {
+		zoneSnap.restore()
+		incSnap.restore()
 		return err
+	}
+	if err := writeFileAtomic(path, []byte(ZoneFile(zone, serial, records)), 0o644); err != nil {
+		return rollback(err)
 	}
 	var inc strings.Builder
 	inc.WriteString("// Managed by LiraPanel — include from named.conf.local\n")
 	sort.Strings(allZones)
 	for _, z := range allZones {
+		if !validDomain(z) {
+			continue
+		}
 		inc.WriteString(fmt.Sprintf("zone \"%s\" { type master; file \"%s\"; };\n",
 			z, filepath.Join(cfg.BindDir, "db."+z)))
 	}
-	if err := writeFileAtomic(filepath.Join(cfg.BindDir, "named.conf.lirapanel"), []byte(inc.String()), 0o644); err != nil {
-		return err
+	if err := writeFileAtomic(incPath, []byte(inc.String()), 0o644); err != nil {
+		return rollback(err)
 	}
 	if p.cfg.SkipServiceOps {
 		return nil
 	}
 	if bin, err := exec.LookPath(cfg.NamedCheckzone); err == nil {
 		if out, err := p.run(ctx, "", bin, zone, path); err != nil {
-			return fmt.Errorf("named-checkzone rejected zone %s: %s", zone, strings.TrimSpace(out))
+			return rollback(fmt.Errorf("named-checkzone rejected zone %s: %s", zone, strings.TrimSpace(out)))
 		}
 	}
 	if bin, err := exec.LookPath(cfg.RndcBin); err == nil {

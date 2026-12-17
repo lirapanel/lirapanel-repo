@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// rc27 (the project owner): rich create flows for Email Accounts + Databases,
+// rc27 (Salman): rich create flows for Email Accounts + Databases,
 // change-password modals (email + database), database export
 // (.sql/.sql.gz) + import with upload progress, and upload-limit
 // controls (per-website, per-PHP-version, panel-level) in the PHP

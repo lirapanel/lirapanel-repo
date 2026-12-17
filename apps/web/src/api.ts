@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // API client. Talks to the Go control plane at /api/v1 (proxied by Vite in
 // dev/preview). rc22: there is NO demo preview entry anywhere in the UI
-// (the project owner) — if the API is offline, sign-in shows an honest connection
+// (Salman) — if the API is offline, sign-in shows an honest connection
 // error only. Legacy demo sample data below is unreachable from the UI.
 
 export interface Overview {
@@ -15,6 +15,8 @@ export interface Server {
   id: string; name: string; hostname: string; ip: string; os: string;
   region: string; status: string; agent_version: string;
   cpu_percent: number; memory_percent: number; disk_percent: number;
+  /** cpu_percent is an average over at least this many seconds. */
+  cpu_sample_window_seconds?: number;
   uptime_seconds: number;
   kind?: string; ssh_user?: string; ssh_port?: number;
   last_seen_at?: string; enrolled?: boolean;
@@ -864,7 +866,7 @@ export const demoOverview: Overview = {
   source: "demo-fallback",
 };
 export const demoServers: Server[] = [
-  { id: "srv_local", name: "this-server (demo)", hostname: "vps.demo.lirapanel.local", ip: "203.0.113.10", os: "Ubuntu 24.04 LTS", region: "Local (demo)", status: "online", agent_version: "0.3.0", cpu_percent: 24, memory_percent: 46, disk_percent: 38, uptime_seconds: 864000 },
+  { id: "srv_local", name: "this-server (demo)", hostname: "vps.demo.lirapanel.local", ip: "203.0.113.10", os: "Ubuntu 24.04 LTS", region: "Local (demo)", status: "online", agent_version: "1.2.3", cpu_percent: 24, memory_percent: 46, disk_percent: 38, uptime_seconds: 864000 },
 ];
 export const demoWebsites: Website[] = [
   { id: "web_1", server_id: "srv_local", domain: "demo-shop.example.com", php_version: "8.3", status: "active", ssl: true, disk_mb: 1240, wordpress: true, owner_id: "usr_customer" },

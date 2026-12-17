@@ -537,6 +537,14 @@ func (a *app) createSiteRecord(w http.ResponseWriter, r *http.Request, domain, k
 	site.Kind, site.ParentID, site.Status = kind, parentID, "active"
 	if site.PHPVersion == "" {
 		site.PHPVersion = "8.3"
+		if a.prov != nil {
+			site.PHPVersion = a.prov.defaultPHPVersion()
+		}
+	}
+	if !phpVersionRe.MatchString(site.PHPVersion) {
+		writeError(w, r, http.StatusBadRequest, "validation",
+			"php_version must look like 8.2, 8.3 or 8.4")
+		return Website{}, false
 	}
 	if site.ServerID == "" {
 		site.ServerID = "srv_local"
@@ -550,7 +558,10 @@ func (a *app) createSiteRecord(w http.ResponseWriter, r *http.Request, domain, k
 	if a.prov != nil {
 		if err := a.prov.ApplySite(r.Context(), domain, a.siteOpts(site, false)); err != nil {
 			a.job(actor.OrganizationID, "website.create", domain, "failed", err.Error())
-			writeError(w, r, http.StatusBadGateway, "provision_failed", err.Error())
+			// 500, not 502 (see handleCreateWebsite): local
+			// provisioning failure, already rolled back.
+			writeError(w, r, http.StatusInternalServerError, "provision_failed",
+				"Website creation failed: "+err.Error())
 			return Website{}, false
 		}
 		site.DocumentRoot = a.prov.docRoot(domain)

@@ -1,6 +1,6 @@
 # Upgrade LiraPanel v1.0.0-rc20 → v1.0.0-rc21
 
-the project owner: login page more stylish/modern, Webmail Login link on the login
+Salman: login page more stylish/modern, Webmail Login link on the login
 page, webmail login page stylish like the hosting panel. Correction:
 no forgot-password link, no 2FA field on the clean login page
 (email + password + Webmail link only). 2FA is enabled inside the

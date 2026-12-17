@@ -5,7 +5,7 @@ package main
 // activity feed, onboarding checklist, security/server/website health
 // scores, website clone (staging), cache purge, account 360 view,
 // audit CSV export, cron presets and database optimize.
-// Invoices are not a visible feature (the project owner rc14 correction):
+// Invoices are not a visible feature (Salman rc14 correction):
 // no invoice search/notification/360/print surface here.
 //
 // Isolation is the existing model throughout: canAccessWebsite /

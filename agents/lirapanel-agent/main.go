@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-const version = "1.2.1"
+const version = "1.2.3"
 
 // appName: LiraPanel is the final name (rc2); APP_NAME overrides for white-label.
 func appName() string {

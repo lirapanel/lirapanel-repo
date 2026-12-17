@@ -59,6 +59,10 @@ type branding struct {
 	LoginMessage string `json:"login_message"`
 	SupportEmail string `json:"support_email,omitempty"`
 	Source       string `json:"source"`
+	// PanelVersion is the single API-side version constant, exposed on
+	// the public branding endpoint so the login page, sidebar and
+	// footer all display the same version as Versions & Updates.
+	PanelVersion string `json:"panel_version"`
 }
 
 func (a *app) brandingFor(prefix, source string) branding {
@@ -72,6 +76,7 @@ func (a *app) brandingFor(prefix, source string) branding {
 		PanelName: get("panel_name", appName()), LogoText: get("logo_text", ""),
 		PrimaryColor: get("primary_color", "#0c2b2e"), AccentColor: get("accent_color", "#2dd4bf"),
 		LoginMessage: get("login_message", ""), SupportEmail: get("support_email", ""), Source: source,
+		PanelVersion: version,
 	}
 }
 func (a *app) handleGetBranding(w http.ResponseWriter, r *http.Request) {

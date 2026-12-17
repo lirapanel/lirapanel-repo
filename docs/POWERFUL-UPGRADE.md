@@ -1,6 +1,6 @@
 # LiraPanel powerful upgrade — rc14 and roadmap
 
-the project owner asked how LiraPanel can be made more powerful, upgraded, modern
+Salman asked how LiraPanel can be made more powerful, upgraded, modern
 and professional. rc14 implements the highest-impact wired subset;
 this file records what remains so nothing is silently claimed.
 
@@ -22,7 +22,7 @@ email, SSL coverage, backups, sessions, honest unknown for
 firewall/Fail2ban/ModSecurity in demo), audit log CSV export.
 
 Admin/business: customer 360 API, activity timeline. Invoice/Billing
-menu removed per the project owner (API internal only, no invoice PDF).
+menu removed per Salman (API internal only, no invoice PDF).
 
 ## Roadmap remaining (not claimed as done)
 

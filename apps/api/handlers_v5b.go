@@ -933,10 +933,22 @@ func (a *app) handleAgentHeartbeat(w http.ResponseWriter, r *http.Request) {
 		UptimeSeconds int64   `json:"uptime_seconds"`
 	}
 	_ = decodeJSON(w, r, &body)
+	clampPct := func(v float64) float64 {
+		if v < 0 || v != v { // negative or NaN
+			return 0
+		}
+		if v > 100 {
+			return 100
+		}
+		return v
+	}
+	if body.UptimeSeconds < 0 {
+		body.UptimeSeconds = 0
+	}
 	patch := map[string]any{
 		"status": "online", "enrolled": true, "last_seen_at": time.Now().UTC(),
-		"cpu_percent": body.CPUPercent, "memory_percent": body.MemoryPercent,
-		"disk_percent": body.DiskPercent, "uptime_seconds": body.UptimeSeconds,
+		"cpu_percent": clampPct(body.CPUPercent), "memory_percent": clampPct(body.MemoryPercent),
+		"disk_percent": clampPct(body.DiskPercent), "uptime_seconds": body.UptimeSeconds,
 	}
 	if body.AgentVersion != "" {
 		patch["agent_version"] = body.AgentVersion

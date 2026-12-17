@@ -21,6 +21,10 @@ type SystemMetrics struct {
 	IP            string    `json:"ip"`
 	CPUCount      int       `json:"cpu_count"`
 	CPUPercent    float64   `json:"cpu_percent"`
+	// CPUSampleWindowSeconds: cpu_percent is the average over at
+	// least this many seconds (see cpuPercent) — every widget that
+	// reads it inside the window sees the identical value.
+	CPUSampleWindowSeconds int `json:"cpu_sample_window_seconds,omitempty"`
 	MemoryPercent float64   `json:"memory_percent"`
 	DiskPercent   float64   `json:"disk_percent"`
 	MemoryTotalMB uint64    `json:"memory_total_mb"`
@@ -49,18 +53,30 @@ type SystemMetrics struct {
 	Runtimes       []RuntimeStat `json:"runtimes,omitempty"`
 }
 
+// CPU sampling (v1.2.3): cpu_percent is ONE shared measurement — the
+// average utilisation over a window of at least cpuSampleWindow
+// seconds, cached and returned identically to every caller inside
+// that window. Before this, each call consumed the /proc/stat delta
+// since the previous caller, so the dashboard header, the stats
+// rail, Server Health and the health score (all polling different
+// endpoints at slightly different times) each showed a different
+// CPU value and the health grade flipped between refreshes.
+const cpuSampleWindow = 2 * time.Second
+
 var cpuMu sync.Mutex
 var prevIdle, prevTotal uint64
+var lastCPUPercent float64
+var lastCPUSampleAt time.Time
+var hasCPUSample bool
 
-func cpuPercent() float64 {
+func readCPUCounters() (idle, total uint64, ok bool) {
 	data, err := os.ReadFile("/proc/stat")
 	if err != nil {
-		return 0
+		return 0, 0, false
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		if strings.HasPrefix(line, "cpu ") {
 			f := strings.Fields(line)[1:]
-			var total, idle uint64
 			for i, v := range f {
 				n, _ := strconv.ParseUint(v, 10, 64)
 				total += n
@@ -68,25 +84,43 @@ func cpuPercent() float64 {
 					idle += n
 				}
 			}
-			cpuMu.Lock()
-			defer cpuMu.Unlock()
-			if prevTotal == 0 {
-				prevIdle, prevTotal = idle, total
-				// First sample: since-boot average.
-				if total == 0 {
-					return 0
-				}
-				return float64(total-idle) / float64(total) * 100
-			}
-			dTotal, dIdle := total-prevTotal, idle-prevIdle
-			prevIdle, prevTotal = idle, total
-			if dTotal == 0 {
-				return 0
-			}
-			return float64(dTotal-dIdle) / float64(dTotal) * 100
+			return idle, total, total > 0
 		}
 	}
-	return 0
+	return 0, 0, false
+}
+
+func cpuPercent() float64 {
+	cpuMu.Lock()
+	defer cpuMu.Unlock()
+	now := time.Now()
+	if hasCPUSample && now.Sub(lastCPUSampleAt) < cpuSampleWindow {
+		return lastCPUPercent
+	}
+	idle, total, ok := readCPUCounters()
+	if !ok {
+		return lastCPUPercent
+	}
+	if prevTotal == 0 {
+		// First sample after start: measure over a short real
+		// interval instead of reporting the since-boot average,
+		// which disagreed with every later reading.
+		prevIdle, prevTotal = idle, total
+		time.Sleep(250 * time.Millisecond)
+		idle, total, ok = readCPUCounters()
+		if !ok {
+			return 0
+		}
+	}
+	dTotal, dIdle := total-prevTotal, idle-prevIdle
+	prevIdle, prevTotal = idle, total
+	if dTotal == 0 {
+		return lastCPUPercent
+	}
+	lastCPUPercent = float64(dTotal-dIdle) / float64(dTotal) * 100
+	lastCPUSampleAt = now
+	hasCPUSample = true
+	return lastCPUPercent
 }
 
 func primaryIP() string {
@@ -121,6 +155,7 @@ func collectMetrics() SystemMetrics {
 		CollectedAt: time.Now().UTC(), OS: osPrettyName(), IP: primaryIP()}
 	m.Hostname, _ = os.Hostname()
 	m.CPUPercent = cpuPercent()
+	m.CPUSampleWindowSeconds = int(cpuSampleWindow / time.Second)
 	if data, err := os.ReadFile("/proc/loadavg"); err == nil {
 		f := strings.Fields(string(data))
 		if len(f) >= 3 {

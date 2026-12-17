@@ -21,10 +21,10 @@ func TestRC23ParseDockerAccessChoice(t *testing.T) {
 	}
 	// Pasted + HTTPS for a wizard app = basic-auth gate.
 	c, err = parseDockerAccessChoice(map[string]any{
-		"scheme": "https", "username": "paneluser", "password": "MyPasted!Pass1",
+		"scheme": "https", "username": "salman", "password": "MyPasted!Pass1",
 	}, "uptime-kuma")
 	if err != nil || !c.Pasted || !c.BasicAuth || c.Kind != "basic_auth" ||
-		c.Username != "paneluser" || c.Password != "MyPasted!Pass1" || !c.needsDedicatedProxy() {
+		c.Username != "salman" || c.Password != "MyPasted!Pass1" || !c.needsDedicatedProxy() {
 		t.Fatalf("pasted https kuma: %+v %v", c, err)
 	}
 	// Pasted for env-admin apps = app admin, no basic-auth gate.
@@ -115,7 +115,7 @@ func TestRC23UptimeKumaHTTPSPastedCredentials(t *testing.T) {
 	admin := a.sessions.create("usr_admin")
 
 	code, out := do(t, h, "POST", "/api/v1/docker/catalog/uptime-kuma/install", admin,
-		`{"name":"my-kuma","scheme":"https","username":"paneluser","password":"MyPasted!Pass1"}`)
+		`{"name":"my-kuma","scheme":"https","username":"salman","password":"MyPasted!Pass1"}`)
 	if code != http.StatusCreated {
 		t.Fatalf("install: %d %v", code, out)
 	}
@@ -124,7 +124,7 @@ func TestRC23UptimeKumaHTTPSPastedCredentials(t *testing.T) {
 	if !strings.HasPrefix(accessURL, "https://panel.example.com:") {
 		t.Fatalf("access_url must be https hostname URL, got %q (%v)", accessURL, access)
 	}
-	if access["username"] != "paneluser" || access["password_once"] != "MyPasted!Pass1" ||
+	if access["username"] != "salman" || access["password_once"] != "MyPasted!Pass1" ||
 		access["credential_source"] != "pasted" || access["scheme"] != "https" {
 		t.Fatalf("access card must show exactly the pasted pair: %v", access)
 	}
@@ -138,7 +138,7 @@ func TestRC23UptimeKumaHTTPSPastedCredentials(t *testing.T) {
 		t.Fatalf("job: %v", job)
 	}
 	creds := job["credentials"].(map[string]any)
-	if creds["username"] != "paneluser" || creds["password_once"] != "MyPasted!Pass1" {
+	if creds["username"] != "salman" || creds["password_once"] != "MyPasted!Pass1" {
 		t.Fatalf("job credentials must be the pasted pair: %v", creds)
 	}
 	// Compose: app localhost-only (proxy cannot be bypassed).
@@ -163,7 +163,7 @@ func TestRC23UptimeKumaHTTPSPastedCredentials(t *testing.T) {
 	// htpasswd holds the pasted username (hash only).
 	authDir := filepath.Join(filepath.Dir(a.prov.cfg.NginxAvailable), "lirapanel-apps-auth")
 	ht, err := os.ReadFile(filepath.Join(authDir, "my-kuma.htpasswd"))
-	if err != nil || !strings.HasPrefix(string(ht), "paneluser:$apr1$") {
+	if err != nil || !strings.HasPrefix(string(ht), "salman:$apr1$") {
 		t.Fatalf("htpasswd: %v %q", err, ht)
 	}
 	// UFW opened the proxy port, not the app port.
@@ -253,8 +253,8 @@ func TestRC23NextcloudPastedAdminEnv(t *testing.T) {
 		if app.ID != "redis" {
 			continue
 		}
-		yaml := app.compose("r", 23456, "paneluser", "MyPasted!Pass1", "", "")
-		if !strings.Contains(yaml, `"--user", "paneluser"`) ||
+		yaml := app.compose("r", 23456, "salman", "MyPasted!Pass1", "", "")
+		if !strings.Contains(yaml, `"--user", "salman"`) ||
 			!strings.Contains(yaml, `">MyPasted!Pass1"`) {
 			t.Fatalf("redis ACL user missing:\n%s", yaml)
 		}

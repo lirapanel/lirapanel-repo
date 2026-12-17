@@ -2,7 +2,7 @@
 
 Release candidate for a test VPS only — not production-ready.
 
-## What changed (the project owner, 2026-12-16)
+## What changed (Salman, 2026-12-16)
 
 Dashboard category layout: the left category label column
 ("DOMAINS, WEBSITES & SSL — 14 features" etc.) wasted space, so it

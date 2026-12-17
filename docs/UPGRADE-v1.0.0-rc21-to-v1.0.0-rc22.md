@@ -4,14 +4,14 @@ Release candidate, test VPS only — not production-ready.
 
 ## What changed
 
-- **No demo preview on the login page** (the project owner): the "View demo
+- **No demo preview on the login page** (Salman): the "View demo
   (API offline)" section and Demo admin/customer/reseller buttons are
   removed completely. No demo preview entry anywhere visible. If the
   panel API is offline, sign-in shows an honest connection error
   ("Could not reach the panel API…") and nothing else. A leftover demo
   token stored by an older version is cleared on load, so demo mode
   can never activate again.
-- **Open WebMail wording** (the project owner): every user-visible label now says
+- **Open WebMail wording** (Salman): every user-visible label now says
   WebMail / Open WebMail — panel login button, WebMail login page,
   mailbox access cards, email menus and API messages. No Roundcube
   label in the UI; Roundcube remains only the internal technical

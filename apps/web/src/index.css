@@ -63,7 +63,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid rgba(20, 184, 166, .6
 /* Service Monitor + Docker Compose stacks ("screenshot pages").       */
 /* Light/day by default (clean modern light); the dark values apply    */
 /* ONLY under `.dark` — i.e. after the user selects Dark — and then    */
-/* match the project owner's screenshots: near-black page, dashed-border cards,   */
+/* match Salman's screenshots: near-black page, dashed-border cards,   */
 /* big numbers, traffic area chart, response donut, runtime cards,     */
 /* stacks table + container cards.                                     */
 /* ------------------------------------------------------------------ */
@@ -368,4 +368,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   a { color: #101828 !important; text-decoration: none !important; }
   table { width: 100%; }
   thead th { position: static !important; }
+}
+
+/* v1.2.3 deep-link section targeting: anchored sections clear the
+ * sticky header, and the targeted section flashes once so the user
+ * can see exactly where a feature tile / Ctrl+K entry landed. */
+[data-section] { scroll-margin-top: 84px; border-radius: 16px; }
+.section-flash { animation: section-flash 1.6s ease both; }
+@keyframes section-flash {
+  0% { box-shadow: 0 0 0 3px rgba(20, 184, 166, .65); }
+  100% { box-shadow: 0 0 0 3px rgba(20, 184, 166, 0); }
 }

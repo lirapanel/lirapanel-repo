@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// rc23: Install Command builder (Platform / Settings). the project owner picks
+// rc23: Install Command builder (Platform / Settings). Salman picks
 // the features to install or not with checkboxes and gets one
 // copy-paste install command. Fail2ban + ClamAV are ON by default.
 // Every checkbox maps to installer flags --with-<id> /

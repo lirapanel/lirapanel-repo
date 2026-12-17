@@ -33,7 +33,7 @@ Then hard-refresh the browser (Ctrl+F5).
   Persian/Hebrew. UI chrome/menus/dashboard translated for 20 major
   languages; other languages honestly fall back to English (labelled
   in the dropdown) until dictionaries are added.
-- **Invoice/Billing menu removed** (the project owner): no Billing menu, submenu
+- **Invoice/Billing menu removed** (Salman): no Billing menu, submenu
   or dashboard tile for any role; billing API remains internal only.
   Dashboard tile replaced, still exactly 7 tiles per line.
 - Accessibility/print polish: focus-visible rings, reduced motion,

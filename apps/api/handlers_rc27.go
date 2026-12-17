@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package main
 
-// rc27 (the project owner): rich email/database create flows support,
+// rc27 (Salman): rich email/database create flows support,
 // change-password for mailboxes (database already had one, now with
 // confirm + audit + access-card payload), streaming database
 // export (.sql/.sql.gz) and import with a configurable panel limit,

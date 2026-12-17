@@ -115,7 +115,68 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := os.WriteFile(tmp, data, perm); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	// The shipped systemd unit runs with UMask=0077, which would
+	// silently turn a requested 0644 into 0600 (unreadable for the
+	// nginx/BIND/PHP-FPM users that must read vhosts, zone files and
+	// pools). Force the exact requested mode before the rename.
+	if err := os.Chmod(tmp, perm); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// fileSnapshot captures a file (or symlink) before provisioning
+// mutates it, so a failed apply can restore the exact prior state
+// instead of deleting a live site's vhost/pool/zone file. Restore is
+// best-effort: it runs on an already-failing path.
+type fileSnapshot struct {
+	path    string
+	exists  bool
+	link    string // symlink target, "" for a regular file
+	content []byte
+	perm    os.FileMode
+}
+
+func snapshotFile(path string) fileSnapshot {
+	s := fileSnapshot{path: path, perm: 0o644}
+	st, err := os.Lstat(path)
+	if err != nil {
+		return s
+	}
+	s.exists = true
+	s.perm = st.Mode().Perm()
+	if st.Mode()&os.ModeSymlink != 0 {
+		s.link, _ = os.Readlink(path)
+		return s
+	}
+	s.content, _ = os.ReadFile(path)
+	return s
+}
+
+func (s fileSnapshot) restore() {
+	if s.path == "" {
+		return
+	}
+	if !s.exists {
+		_ = os.Remove(s.path)
+		return
+	}
+	_ = os.Remove(s.path)
+	if s.link != "" {
+		if err := os.Symlink(s.link, s.path); err == nil {
+			return
+		}
+		// Fall through: write the target's content as a plain file.
+		if data, err := os.ReadFile(s.link); err == nil {
+			s.content = data
+		}
+	}
+	_ = writeFileAtomic(s.path, s.content, s.perm)
 }
 
 func (p *Provisioner) siteDir(domain string) string { return filepath.Join(p.cfg.WebRoot, domain) }
@@ -145,7 +206,33 @@ func (p *Provisioner) docRoot(domain string) string {
 }
 func (p *Provisioner) vhostName(domain string) string { return "lirapanel-" + domain + ".conf" }
 
+// poolDirUsable reports whether per-site PHP pools can be managed in
+// dir. On a real install (service ops enabled) a configured pool dir
+// that does not exist means PHP-FPM is not installed for that version
+// (or the env still holds placeholder paths, e.g. --without-php):
+// creating the directory ourselves would fake a pool no FPM reads and
+// the subsequent service restart would fail the whole website create.
+// In that case callers fall back to the shared PHP socket. Tests set
+// SkipServiceOps and create pool files in temp dirs, so there the
+// directory may legitimately not exist yet.
+func (p *Provisioner) poolDirUsable(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	if p.cfg.SkipServiceOps {
+		return true
+	}
+	st, err := os.Stat(dir)
+	return err == nil && st.IsDir()
+}
+
 func (p *Provisioner) nginxVhost(domain string, suspended bool) string {
+	return p.nginxVhostSock(domain, suspended, "")
+}
+
+// nginxVhostSock renders the vhost; sockOverride forces the PHP-FPM
+// socket (shared-socket fallback when no per-site pool is usable).
+func (p *Provisioner) nginxVhostSock(domain string, suspended bool, sockOverride string) string {
 	doc := p.docRoot(domain)
 	logs := filepath.Join(p.siteDir(domain), "logs")
 	if suspended {
@@ -162,8 +249,11 @@ server {
 `, domain, domain, doc, logs, logs)
 	}
 	sock := p.cfg.PHPSock
-	if p.cfg.PHPPoolDir != "" {
+	if p.poolDirUsable(p.cfg.PHPPoolDir) {
 		sock = "/run/php/lirapanel-" + domain + ".sock"
+	}
+	if sockOverride != "" {
+		sock = sockOverride
 	}
 	return fmt.Sprintf(`# Managed by LiraPanel — do not edit manually.
 server {
@@ -207,68 +297,122 @@ php_admin_value[upload_tmp_dir] = %s/tmp
 
 func (p *Provisioner) reloadNginx(ctx context.Context) error {
 	if _, err := p.run(ctx, "", p.cfg.NginxBin, "-t"); err != nil {
-		return err
+		return fmt.Errorf("nginx config test (nginx -t) failed: %w", err)
 	}
 	if p.cfg.SkipServiceOps {
 		return nil
 	}
-	_, err := p.run(ctx, "", p.cfg.SystemctlBin, "reload", "nginx")
-	return err
+	// reload-or-restart, not reload: on a fresh install nginx may not
+	// be active yet (first start pending or failed), and plain
+	// `systemctl reload nginx` fails on an inactive unit — which used
+	// to fail every website creation with a 502 even though the vhost
+	// itself was valid. reload-or-restart reloads when running and
+	// starts nginx when it is not.
+	if _, err := p.run(ctx, "", p.cfg.SystemctlBin, "reload-or-restart", "nginx"); err != nil {
+		return fmt.Errorf("nginx reload-or-restart failed (is nginx installed and able to bind ports 80/443?): %w", err)
+	}
+	return nil
 }
 
-// CreateWebsite provisions docroot + index + nginx vhost (+ php pool).
-// On nginx -t failure the vhost is rolled back.
+// CreateWebsite provisions docroot + index + nginx vhost (+ php pool)
+// on the default PHP version.
 func (p *Provisioner) CreateWebsite(ctx context.Context, domain string) error {
+	return p.CreateWebsiteWithPHP(ctx, domain, "")
+}
+
+// CreateWebsiteWithPHP is CreateWebsite for a selected PHP version:
+// the per-site pool goes into that version's pool.d, that version's
+// FPM service is reloaded, and the vhost points at that version's
+// socket. (Before this, website creation ignored the selected
+// version and always provisioned the default pool/service while the
+// record claimed the selected version.)
+// On any failure after the pool/vhost are written, all three (pool,
+// vhost, enabled link) are rolled back so a retry starts clean; the
+// docroot files are kept. When the version's PHP pool dir does not
+// exist on a real install (PHP-FPM not installed / placeholder env),
+// the site is created on the shared PHP socket instead of failing.
+func (p *Provisioner) CreateWebsiteWithPHP(ctx context.Context, domain, phpVersion string) error {
 	if !validDomain(domain) {
 		return fmt.Errorf("invalid domain %q (use lowercase letters, numbers, hyphens and dots, e.g. example.com)", domain)
 	}
+	phpVersion = p.sanitizePHPVersion(phpVersion)
 	doc := p.docRoot(domain)
 	for _, d := range []string{doc, filepath.Join(p.siteDir(domain), "logs"), filepath.Join(p.siteDir(domain), "tmp")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
-			return err
+			return fmt.Errorf("creating website directories under %s failed: %w", p.siteDir(domain), err)
 		}
+		// UMask=0077 in the shipped unit would make these 0700;
+		// the web user must be able to traverse them.
+		_ = os.Chmod(d, 0o755)
 	}
+	_ = os.Chmod(p.siteDir(domain), 0o755)
 	index := filepath.Join(doc, "index.php")
 	if _, err := os.Stat(index); os.IsNotExist(err) {
 		if _, err := os.Stat(filepath.Join(doc, "index.html")); os.IsNotExist(err) {
 			page := fmt.Sprintf("<?php\n// Created by LiraPanel. Replace this file with your website.\n?>\n<!doctype html><html><head><title>%s</title></head><body style=\"font-family:system-ui;text-align:center;padding:4rem\"><h1>%s is live 🎉</h1><p>Hosted with LiraPanel. Upload your files to public_html or edit index.php in the File Manager.</p><p>PHP <?php echo PHP_VERSION; ?></p></body></html>\n", domain, domain)
 			if err := os.WriteFile(index, []byte(page), 0o644); err != nil {
-				return err
+				return fmt.Errorf("writing %s failed: %w", index, err)
 			}
-		}
-	}
-	if p.cfg.PHPPoolDir != "" {
-		poolPath := filepath.Join(p.cfg.PHPPoolDir, "lirapanel-"+domain+".conf")
-		if err := writeFileAtomic(poolPath, []byte(p.phpPool(domain)), 0o644); err != nil {
-			return err
-		}
-		if !p.cfg.SkipServiceOps {
-			if _, err := p.run(ctx, "", p.cfg.SystemctlBin, "restart", p.cfg.PHPService); err != nil {
-				_ = os.Remove(poolPath)
-				return fmt.Errorf("php-fpm pool failed, rolled back: %w", err)
-			}
+			_ = os.Chmod(index, 0o644)
 		}
 	}
 	avail := filepath.Join(p.cfg.NginxAvailable, p.vhostName(domain))
 	enabled := filepath.Join(p.cfg.NginxEnabled, p.vhostName(domain))
-	vhostContent := p.withFastcgiCacheInclude(domain, p.nginxVhost(domain, false))
+	poolPath := ""
+	poolReloaded := false
+	rollback := func() {
+		_ = os.Remove(enabled)
+		_ = os.Remove(avail)
+		if poolPath != "" {
+			_ = os.Remove(poolPath)
+			if poolReloaded && !p.cfg.SkipServiceOps {
+				// The pool was already loaded by FPM; reload so
+				// the removed pool's socket does not linger.
+				_, _ = p.run(ctx, "", p.cfg.SystemctlBin,
+					"reload-or-restart", p.phpServiceFor(phpVersion))
+			}
+		}
+	}
+	if poolDir := p.phpPoolDirFor(phpVersion); p.poolDirUsable(poolDir) {
+		poolPath = filepath.Join(poolDir, "lirapanel-"+domain+".conf")
+		if err := writeFileAtomic(poolPath, []byte(p.phpPool(domain)), 0o644); err != nil {
+			failed := poolPath
+			poolPath = ""
+			return fmt.Errorf("writing PHP-FPM pool %s failed, rolled back: %w", failed, err)
+		}
+		if !p.cfg.SkipServiceOps {
+			// reload-or-restart: also starts PHP-FPM when it is not
+			// running yet on a fresh install.
+			svc := p.phpServiceFor(phpVersion)
+			if _, err := p.run(ctx, "", p.cfg.SystemctlBin, "reload-or-restart", svc); err != nil {
+				rollback()
+				return fmt.Errorf("PHP-FPM (%s) failed to reload with the new pool, rolled back — check `systemctl status %s`: %w",
+					svc, svc, err)
+			}
+			poolReloaded = true
+		}
+	}
+	vhostContent := p.withFastcgiCacheInclude(domain,
+		p.nginxVhostSock(domain, false, p.phpSockFor(domain, phpVersion)))
 	if err := writeFileAtomic(avail, []byte(vhostContent), 0o644); err != nil {
-		return err
+		rollback()
+		return fmt.Errorf("writing nginx vhost %s failed, rolled back: %w", avail, err)
 	}
 	if err := os.MkdirAll(p.cfg.NginxEnabled, 0o755); err != nil {
-		return err
+		rollback()
+		return fmt.Errorf("creating nginx enabled dir %s failed, rolled back: %w", p.cfg.NginxEnabled, err)
 	}
 	_ = os.Remove(enabled)
 	if err := os.Symlink(avail, enabled); err != nil {
 		// Filesystems without symlink support in tests: copy instead.
 		if err2 := writeFileAtomic(enabled, []byte(vhostContent), 0o644); err2 != nil {
-			return err
+			rollback()
+			return fmt.Errorf("enabling nginx vhost %s failed, rolled back: %w", enabled, err2)
 		}
 	}
 	if err := p.reloadNginx(ctx); err != nil {
-		_ = os.Remove(enabled)
-		_ = os.Remove(avail)
-		return fmt.Errorf("nginx config test failed, vhost rolled back: %w", err)
+		rollback()
+		return fmt.Errorf("website provisioning failed and was rolled back (fix the cause, then retry): %w", err)
 	}
 	p.chownWeb(p.siteDir(domain))
 	return nil
@@ -281,26 +425,41 @@ func (p *Provisioner) SetWebsiteSuspended(ctx context.Context, domain string, su
 	avail := filepath.Join(p.cfg.NginxAvailable, p.vhostName(domain))
 	enabled := filepath.Join(p.cfg.NginxEnabled, p.vhostName(domain))
 	backup := avail + ".presuspend"
+	// Snapshot so a failed nginx reload restores the live vhost
+	// instead of leaving the suspended/active file on disk while
+	// nginx keeps serving the old config (state divergence).
+	availSnap := snapshotFile(avail)
+	enabledSnap := snapshotFile(enabled)
+	backupSnap := snapshotFile(backup)
+	rollback := func(err error) error {
+		availSnap.restore()
+		enabledSnap.restore()
+		backupSnap.restore()
+		return err
+	}
 	if suspended {
 		// Preserve certbot's SSL edits so activate can restore them.
 		if cur, err := os.ReadFile(avail); err == nil && strings.Contains(string(cur), "443") {
 			_ = writeFileAtomic(backup, cur, 0o644)
 		}
 		if err := writeFileAtomic(avail, []byte(p.withFastcgiCacheInclude(domain, p.nginxVhost(domain, true))), 0o644); err != nil {
-			return err
+			return rollback(err)
 		}
 	} else if saved, err := os.ReadFile(backup); err == nil {
 		if err := writeFileAtomic(avail, []byte(p.withFastcgiCacheInclude(domain, string(saved))), 0o644); err != nil {
-			return err
+			return rollback(err)
 		}
 		_ = os.Remove(backup)
 	} else if err := writeFileAtomic(avail, []byte(p.withFastcgiCacheInclude(domain, p.nginxVhost(domain, false))), 0o644); err != nil {
-		return err
+		return rollback(err)
 	}
 	if _, err := os.Lstat(enabled); os.IsNotExist(err) {
 		_ = os.Symlink(avail, enabled)
 	}
-	return p.reloadNginx(ctx)
+	if err := p.reloadNginx(ctx); err != nil {
+		return rollback(fmt.Errorf("website suspend/activate failed and was rolled back: %w", err))
+	}
+	return nil
 }
 
 func (p *Provisioner) DeleteWebsite(ctx context.Context, domain string, deleteFiles bool) error {
@@ -309,10 +468,27 @@ func (p *Provisioner) DeleteWebsite(ctx context.Context, domain string, deleteFi
 	}
 	_ = os.Remove(filepath.Join(p.cfg.NginxEnabled, p.vhostName(domain)))
 	_ = os.Remove(filepath.Join(p.cfg.NginxAvailable, p.vhostName(domain)))
-	if p.cfg.PHPPoolDir != "" {
-		_ = os.Remove(filepath.Join(p.cfg.PHPPoolDir, "lirapanel-"+domain+".conf"))
-		if !p.cfg.SkipServiceOps {
-			_, _ = p.run(ctx, "", p.cfg.SystemctlBin, "restart", p.cfg.PHPService)
+	// Remove the site pool from EVERY PHP version's pool.d, not only
+	// the default: a site created/switched to PHP 8.2 keeps its pool
+	// there, and deleting only the default dir left an orphan pool
+	// (and socket) behind. Reload each FPM that actually had a pool.
+	removedSvc := map[string]bool{}
+	for _, dir := range p.poolDirs() {
+		pool := filepath.Join(dir, "lirapanel-"+domain+".conf")
+		if _, err := os.Stat(pool); err != nil {
+			continue
+		}
+		_ = os.Remove(pool)
+		svc := p.cfg.PHPService
+		if dir != p.cfg.PHPPoolDir {
+			// .../<etc>/<version>/fpm/pool.d
+			svc = p.phpServiceFor(filepath.Base(filepath.Dir(filepath.Dir(dir))))
+		}
+		removedSvc[svc] = true
+	}
+	if !p.cfg.SkipServiceOps {
+		for svc := range removedSvc {
+			_, _ = p.run(ctx, "", p.cfg.SystemctlBin, "reload-or-restart", svc)
 		}
 	}
 	if err := p.reloadNginx(ctx); err != nil {

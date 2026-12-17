@@ -657,7 +657,15 @@ func (a *app) handleCreateDNSZone(w http.ResponseWriter, r *http.Request) {
 		OrganizationID: actor.OrganizationID, OwnerID: ownerID,
 		Fields: map[string]any{"domain": domain, "name": domain, "serial": serial, "status": "active"}})
 	if err := a.syncZone(r, &rec); err != nil {
-		writeError(w, r, http.StatusBadGateway, "dns_sync_failed", err.Error())
+		// Roll back the half-created zone (incl. glue records the
+		// sync added) so fixing the cause and retrying the same
+		// domain works instead of hitting "already exists".
+		for _, rr := range a.zoneRecords(rec.ID) {
+			a.store.DeleteResource("dns_records", rr.ID)
+		}
+		a.store.DeleteResource("dns_zones", rec.ID)
+		writeError(w, r, http.StatusBadGateway, "dns_sync_failed",
+			"DNS zone creation failed and was rolled back (fix the cause, then retry): "+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"data": publicResource(rec),
@@ -739,7 +747,9 @@ func (a *app) handleCreateDNSRecord(w http.ResponseWriter, r *http.Request) {
 	created := a.addDNSRecord(zone, zone.OwnerID, rec)
 	a.bumpSerial(zone)
 	if err := a.syncZone(r, zone); err != nil {
-		writeError(w, r, http.StatusBadGateway, "dns_sync_failed", err.Error())
+		a.store.DeleteResource("dns_records", created.ID)
+		writeError(w, r, http.StatusBadGateway, "dns_sync_failed",
+			"DNS record creation failed and was rolled back (fix the cause, then retry): "+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"data": publicResource(created)})
@@ -782,6 +792,10 @@ func (a *app) handlePatchDNSRecord(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, "validation", err.Error())
 		return
 	}
+	oldFields := map[string]any{
+		"name": fieldStr(*rec, "name"), "type": fieldStr(*rec, "type"),
+		"value": fieldStr(*rec, "value"), "ttl": fieldInt(*rec, "ttl"),
+		"priority": fieldInt(*rec, "priority")}
 	updated, _ := a.store.UpdateResource("dns_records", rec.ID, map[string]any{
 		"name": strings.ToLower(merged.Name), "type": merged.Type,
 		"value": strings.TrimSpace(merged.Value), "ttl": int64(merged.TTL),
@@ -789,7 +803,9 @@ func (a *app) handlePatchDNSRecord(w http.ResponseWriter, r *http.Request) {
 	if zone, ok := a.store.Resource("dns_zones", fieldStr(*rec, "zone_id")); ok {
 		a.bumpSerial(zone)
 		if err := a.syncZone(r, zone); err != nil {
-			writeError(w, r, http.StatusBadGateway, "dns_sync_failed", err.Error())
+			_, _ = a.store.UpdateResource("dns_records", rec.ID, oldFields)
+			writeError(w, r, http.StatusBadGateway, "dns_sync_failed",
+				"DNS record update failed and was rolled back: "+err.Error())
 			return
 		}
 	}
@@ -802,10 +818,23 @@ func (a *app) handleDeleteDNSRecord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	zoneID := fieldStr(*rec, "zone_id")
+	saved := *rec
 	a.store.DeleteResource("dns_records", rec.ID)
 	if zone, ok := a.store.Resource("dns_zones", zoneID); ok {
 		a.bumpSerial(zone)
-		_ = a.syncZone(r, zone)
+		if err := a.syncZone(r, zone); err != nil {
+			// Restore the record (new ID) so panel and zone file
+			// stay in agreement instead of silently diverging.
+			fields := map[string]any{}
+			for k, v := range saved.Fields {
+				fields[k] = v
+			}
+			a.store.CreateResource("dns_records", Resource{
+				OrganizationID: saved.OrganizationID, OwnerID: saved.OwnerID, Fields: fields})
+			writeError(w, r, http.StatusBadGateway, "dns_sync_failed",
+				"DNS record delete failed and was rolled back: "+err.Error())
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -873,17 +902,23 @@ func (a *app) handleDNSTemplate(w http.ResponseWriter, r *http.Request) {
 		existing[fieldStr(e, "name")+"|"+fieldStr(e, "type")+"|"+fieldStr(e, "value")] = true
 	}
 	added := 0
+	var addedIDs []string
 	for _, rec := range recs {
 		key := rec.Name + "|" + rec.Type + "|" + rec.Value
 		if existing[key] {
 			continue
 		}
-		a.addDNSRecord(zone, zone.OwnerID, rec)
+		created := a.addDNSRecord(zone, zone.OwnerID, rec)
+		addedIDs = append(addedIDs, created.ID)
 		added++
 	}
 	a.bumpSerial(zone)
 	if err := a.syncZone(r, zone); err != nil {
-		writeError(w, r, http.StatusBadGateway, "dns_sync_failed", err.Error())
+		for _, id := range addedIDs {
+			a.store.DeleteResource("dns_records", id)
+		}
+		writeError(w, r, http.StatusBadGateway, "dns_sync_failed",
+			"DNS template failed and was rolled back: "+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "added": added,

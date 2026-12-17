@@ -68,13 +68,22 @@ const f = (r: Row, k: string): string => {
   return v === undefined || v === null ? "" : String(v);
 };
 
-export function V7Page({ demo }: { demo: boolean }) {
-  const [tab, setTab] = useState("branding");
+export const V7_TABS = ["branding", "tokens", "sessions", "email", "security", "usage"] as const;
+export function V7Page({ demo, initialTab = "" }: { demo: boolean; initialTab?: string }) {
+  const [tab, setTab] = useState<string>(
+    (V7_TABS as readonly string[]).includes(initialTab) ? initialTab : "branding");
+  useEffect(() => {
+    if ((V7_TABS as readonly string[]).includes(initialTab)) setTab(initialTab);
+  }, [initialTab]);
+  const selectTab = (id: string) => {
+    setTab(id);
+    window.history.replaceState(null, "", `#api/${id}`);
+  };
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState("");
   const tabs = [
     ["branding", "White-label"], ["tokens", "API Tokens & CLI"], ["sessions", "Sessions"],
-    ["email", "Email Tools"], ["security", "Security v2"], ["usage", "Resource Usage"],
+    ["email", "Email Tools"], ["security", "Security Checks"], ["usage", "Resource Usage"],
   ] as const;
 
   async function run(key: string, fn: () => Promise<Row>, ok: string): Promise<Row | null> {
@@ -92,22 +101,24 @@ export function V7Page({ demo }: { demo: boolean }) {
     <div className="space-y-5">
       <div>
         <h1 className="text-[24px] font-bold tracking-tight">API, Branding &amp; Tools</h1>
-        <p className={noteCls}>v0.7.0 — white-label branding, scoped API tokens for the CLI, session control, email deliverability, security checks and disk-usage warnings.</p>
+        <p className={noteCls}>White-label branding, scoped API tokens for the CLI, session control, email deliverability, security checks and disk-usage warnings.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {tabs.map(([id, label]) => (
-          <button key={id} onClick={() => setTab(id)}
+          <button key={id} onClick={() => selectTab(id)}
             className={`rounded-full px-4 py-2 text-[13px] font-semibold ring-1 ${tab === id
               ? "bg-pine-900 text-white ring-pine-900" : "ring-slate-900/10 hover:bg-sand-100 dark:ring-white/15 dark:hover:bg-white/10"}`}>{label}</button>
         ))}
       </div>
       <Banner msg={msg} />
-      {tab === "branding" && <BrandingTab demo={demo} run={run} busy={busy} />}
-      {tab === "tokens" && <TokensTab demo={demo} run={run} busy={busy} />}
-      {tab === "sessions" && <SessionsTab demo={demo} run={run} busy={busy} />}
-      {tab === "email" && <EmailTab demo={demo} run={run} busy={busy} setMsg={setMsg} />}
-      {tab === "security" && <SecurityTab demo={demo} run={run} busy={busy} setMsg={setMsg} />}
-      {tab === "usage" && <UsageTab demo={demo} />}
+      <div data-section={tab}>
+        {tab === "branding" && <BrandingTab demo={demo} run={run} busy={busy} />}
+        {tab === "tokens" && <TokensTab demo={demo} run={run} busy={busy} />}
+        {tab === "sessions" && <SessionsTab demo={demo} run={run} busy={busy} />}
+        {tab === "email" && <EmailTab demo={demo} run={run} busy={busy} setMsg={setMsg} />}
+        {tab === "security" && <SecurityTab demo={demo} run={run} busy={busy} setMsg={setMsg} />}
+        {tab === "usage" && <UsageTab demo={demo} />}
+      </div>
     </div>
   );
 }

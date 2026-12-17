@@ -1,6 +1,6 @@
 # LiraPanel full offline package — no CDN, no third party (rc17)
 
-the project owner asked (2026-12-16): after login the folder icons come with some
+Salman asked (2026-12-16): after login the folder icons come with some
 delay — is an external CDN, filler or third party used? He needs the
 full package.
 

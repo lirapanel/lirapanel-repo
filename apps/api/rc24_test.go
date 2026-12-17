@@ -65,12 +65,12 @@ func TestRC24LoginWrongPanelPort(t *testing.T) {
 
 	// Customer + reseller on the admin port => 403 + correct :2083 URL.
 	for _, email := range []string{"customer@lirapanel.local", "reseller@lirapanel.local"} {
-		code, out := rc24Login(t, h, email, "2087", "93.184.216.37:2087")
+		code, out := rc24Login(t, h, email, "2087", "93.184.216.34:2087")
 		errObj := rc24Err(t, out)
 		if code != 403 || errObj["code"] != "wrong_panel_port" ||
-			errObj["correct_url"] != "https://93.184.216.37:2083/" ||
+			errObj["correct_url"] != "https://93.184.216.34:2083/" ||
 			errObj["correct_port"] != float64(2083) ||
-			!strings.Contains(errObj["message"].(string), "https://93.184.216.37:2083/") {
+			!strings.Contains(errObj["message"].(string), "https://93.184.216.34:2083/") {
 			t.Fatalf("%s on 2087: %d %v", email, code, out)
 		}
 		if out["token"] != nil {
@@ -91,7 +91,7 @@ func TestRC24LoginWrongPanelPort(t *testing.T) {
 		{"customer@lirapanel.local", "2083"},
 		{"reseller@lirapanel.local", "2083"},
 	} {
-		if code, out := rc24Login(t, h, tc.email, tc.port, "93.184.216.37:"+tc.port); code != 200 || out["token"] == nil {
+		if code, out := rc24Login(t, h, tc.email, tc.port, "93.184.216.34:"+tc.port); code != 200 || out["token"] == nil {
 			t.Fatalf("%s on %s: %d %v", tc.email, tc.port, code, out)
 		}
 	}
@@ -108,7 +108,7 @@ func TestRC24LoginWrongPanelPort(t *testing.T) {
 	// Wrong password on the wrong port stays a plain 401 (no role leak
 	// before the password is verified).
 	code, out = rc24Do(t, h, "POST", "/api/v1/auth/login", "",
-		`{"email":"customer@lirapanel.local","password":"wrong"}`, "2087", "93.184.216.37:2087")
+		`{"email":"customer@lirapanel.local","password":"wrong"}`, "2087", "93.184.216.34:2087")
 	if code != 401 || rc24Err(t, out)["code"] != "invalid_credentials" {
 		t.Fatalf("wrong password wrong port: %d %v", code, out)
 	}
@@ -122,20 +122,20 @@ func TestRC24RequireAuthWrongPanelPort(t *testing.T) {
 
 	// Browser sessions on the wrong port are blocked with the
 	// correct URL; on the right port / no header they pass.
-	if code, out := rc24Do(t, h, "GET", "/api/v1/auth/me", customer, "", "2087", "93.184.216.37:2087"); code != 403 ||
+	if code, out := rc24Do(t, h, "GET", "/api/v1/auth/me", customer, "", "2087", "93.184.216.34:2087"); code != 403 ||
 		rc24Err(t, out)["code"] != "wrong_panel_port" ||
-		rc24Err(t, out)["correct_url"] != "https://93.184.216.37:2083/" {
+		rc24Err(t, out)["correct_url"] != "https://93.184.216.34:2083/" {
 		t.Fatalf("customer session on 2087: %d %v", code, out)
 	}
-	if code, out := rc24Do(t, h, "GET", "/api/v1/auth/me", admin, "", "2083", "93.184.216.37:2083"); code != 403 ||
-		rc24Err(t, out)["correct_url"] != "https://93.184.216.37:2087/" {
+	if code, out := rc24Do(t, h, "GET", "/api/v1/auth/me", admin, "", "2083", "93.184.216.34:2083"); code != 403 ||
+		rc24Err(t, out)["correct_url"] != "https://93.184.216.34:2087/" {
 		t.Fatalf("admin session on 2083: %d %v", code, out)
 	}
 	for _, tc := range []struct{ token, port string }{
 		{admin, "2087"}, {customer, "2083"}, {reseller, "2083"},
 		{admin, ""}, {customer, "443"}, {admin, "8080"},
 	} {
-		if code, out := rc24Do(t, h, "GET", "/api/v1/auth/me", tc.token, "", tc.port, "93.184.216.37"); code != 200 {
+		if code, out := rc24Do(t, h, "GET", "/api/v1/auth/me", tc.token, "", tc.port, "93.184.216.34"); code != 200 {
 			t.Fatalf("session port %q: %d %v", tc.port, code, out)
 		}
 	}
@@ -154,14 +154,14 @@ func TestRC24RequireAuthWrongPanelPort(t *testing.T) {
 		{impByAdmin, "2087", 200}, {impByAdmin, "2083", 403},
 		{impByReseller, "2083", 200}, {impByReseller, "2087", 403},
 	} {
-		if code, out := rc24Do(t, h, "GET", "/api/v1/auth/me", tc.token, "", tc.port, "93.184.216.37"); code != tc.want {
+		if code, out := rc24Do(t, h, "GET", "/api/v1/auth/me", tc.token, "", tc.port, "93.184.216.34"); code != tc.want {
 			t.Fatalf("impersonated session port %s: want %d got %d %v", tc.port, tc.want, code, out)
 		}
 	}
 
 	// API tokens are exempt on either port.
 	code, out := rc24Do(t, h, "POST", "/api/v1/api-tokens", admin,
-		`{"name":"rc24-cli","scopes":["read"]}`, "2087", "93.184.216.37:2087")
+		`{"name":"rc24-cli","scopes":["read"]}`, "2087", "93.184.216.34:2087")
 	if code != 201 {
 		t.Fatalf("create api token: %d %v", code, out)
 	}
@@ -170,7 +170,7 @@ func TestRC24RequireAuthWrongPanelPort(t *testing.T) {
 		t.Fatalf("api token format: %q", apiTok)
 	}
 	for _, port := range []string{"2087", "2083"} {
-		if code, out := rc24Do(t, h, "GET", "/api/v1/websites", apiTok, "", port, "93.184.216.37"); code != 200 {
+		if code, out := rc24Do(t, h, "GET", "/api/v1/websites", apiTok, "", port, "93.184.216.34"); code != 200 {
 			t.Fatalf("api token on %s: %d %v", port, code, out)
 		}
 	}
@@ -182,11 +182,11 @@ func TestRC24PublicPanelIPFilter(t *testing.T) {
 		want      bool
 	}{
 		// Public on real interfaces.
-		{"93.184.216.37", "ens3", true},
-		{"93.184.216.38", "ens3", true},
-		{"93.184.216.37", "eth0", true},
-		{"93.184.216.37", "bond0", true},
-		{"93.184.216.37", "eth0.100", true},
+		{"93.184.216.34", "ens3", true},
+		{"93.184.216.34", "ens3", true},
+		{"93.184.216.34", "eth0", true},
+		{"93.184.216.34", "bond0", true},
+		{"93.184.216.34", "eth0.100", true},
 		{"8.8.8.8", "enp1s0", true},
 		{"2606:4700:4700::1111", "ens3", true},
 		{"2400:cb00::1", "eth0", true},
@@ -194,18 +194,18 @@ func TestRC24PublicPanelIPFilter(t *testing.T) {
 		{"100.64.0.3", "tailscale0", false},
 		{"172.17.0.1", "docker0", false},
 		{"fd7a:115c:a1e0::1", "tailscale0", false},
-		{"93.184.216.37", "tailscale0", false},
-		{"93.184.216.37", "wg0", false},
-		{"93.184.216.37", "br-abc123", false},
-		{"93.184.216.37", "veth1234", false},
-		{"93.184.216.37", "virbr0", false},
-		{"93.184.216.37", "tun0", false},
-		{"93.184.216.37", "tap0", false},
-		{"93.184.216.37", "ztabc123", false},
-		{"93.184.216.37", "cni0", false},
-		{"93.184.216.37", "flannel.1", false},
-		{"93.184.216.37", "lo", false},
-		{"93.184.216.37", "dummy0", false},
+		{"93.184.216.34", "tailscale0", false},
+		{"93.184.216.34", "wg0", false},
+		{"93.184.216.34", "br-abc123", false},
+		{"93.184.216.34", "veth1234", false},
+		{"93.184.216.34", "virbr0", false},
+		{"93.184.216.34", "tun0", false},
+		{"93.184.216.34", "tap0", false},
+		{"93.184.216.34", "ztabc123", false},
+		{"93.184.216.34", "cni0", false},
+		{"93.184.216.34", "flannel.1", false},
+		{"93.184.216.34", "lo", false},
+		{"93.184.216.34", "dummy0", false},
 		// Non-public IPv4 on a real interface.
 		{"10.0.0.5", "ens3", false},
 		{"172.16.0.5", "ens3", false},
@@ -234,7 +234,7 @@ func TestRC24PublicPanelIPFilter(t *testing.T) {
 		{"ff02::1", "ens3", false},            // multicast
 		{"2001:db8::10", "ens3", false},       // documentation
 		{"::ffff:192.168.1.5", "ens3", false}, // v4-mapped private
-		{"::ffff:93.184.216.37", "ens3", true}, // v4-mapped public
+		{"::ffff:93.184.216.34", "ens3", true}, // v4-mapped public
 	}
 	for _, tc := range cases {
 		if got := isPublicPanelIP(net.ParseIP(tc.ip), tc.iface); got != tc.want {
@@ -245,7 +245,7 @@ func TestRC24PublicPanelIPFilter(t *testing.T) {
 		t.Error("nil IP must not be public")
 	}
 	// Empty interface judges the address only (manual add).
-	if !isPublicPanelIP(net.ParseIP("93.184.216.37"), "") ||
+	if !isPublicPanelIP(net.ParseIP("93.184.216.34"), "") ||
 		isPublicPanelIP(net.ParseIP("192.168.1.5"), "") {
 		t.Error("empty interface must judge address only")
 	}
@@ -256,8 +256,8 @@ func TestRC24IPCleanupAndManualAdd(t *testing.T) {
 	// Detection source returns junk too: ensure must filter it out.
 	rc20DetectIPs = func() []detectedIP {
 		return []detectedIP{
-			{Address: "93.184.216.37", Interface: "ens3"},
-			{Address: "93.184.216.38", Interface: "ens3"},
+			{Address: "93.184.216.34", Interface: "ens3"},
+			{Address: "93.184.216.34", Interface: "ens3"},
 			{Address: "100.64.0.3", Interface: "tailscale0"},
 			{Address: "172.17.0.1", Interface: "docker0"},
 			{Address: "192.168.1.5", Interface: "ens3"},
@@ -299,7 +299,7 @@ func TestRC24IPCleanupAndManualAdd(t *testing.T) {
 			t.Fatalf("bad IP %s must be cleaned/filtered: %v", gone, ips)
 		}
 	}
-	for _, kept := range []string{"93.184.216.37", "93.184.216.38", "10.0.0.9", "192.168.9.9", "192.168.10.10"} {
+	for _, kept := range []string{"93.184.216.34", "93.184.216.34", "10.0.0.9", "192.168.9.9", "192.168.10.10"} {
 		if rc20FindIP(ips, kept) == nil {
 			t.Fatalf("IP %s must be present: %v", kept, ips)
 		}
@@ -319,8 +319,8 @@ func TestRC24IPCleanupAndManualAdd(t *testing.T) {
 		}
 	}
 	code, out = do(t, h, "POST", "/api/v1/ips", admin,
-		`{"address":"93.184.217.20","label":"Extra public"}`)
-	if code != 201 || out["data"].(map[string]any)["address"] != "93.184.217.20" {
+		`{"address":"93.184.216.34","label":"Extra public"}`)
+	if code != 201 || out["data"].(map[string]any)["address"] != "93.184.216.34" {
 		t.Fatalf("manual add public: %d %v", code, out)
 	}
 }

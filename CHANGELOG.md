@@ -1,6 +1,94 @@
 # Changelog
 
-## v1.2.1 - 2026-12-17 — Release-directory one-command install
+## v1.2.3 — 2026-12-17 — A-to-Z fixes, node package
+- A-to-Z backend fixes found by driving the real API with stubbed
+  system binaries: website creation now honours the selected PHP
+  version (pool + service) and validates it (unknown/malformed
+  versions are rejected before anything is created); a failed
+  site apply (e.g. PHP switch with a broken nginx config) no
+  longer deletes the existing site's vhost/pool on rollback; DNS
+  zone/record creation rolls back cleanly when zone validation
+  fails, so a retry does not conflict or duplicate; Docker image
+  validation no longer lowercases before checking (uppercase tags
+  are rejected up front) and registry host:port images are
+  accepted; agent metrics report real sampled CPU/disk percents
+  (not load-average / truncated-GB approximations) and the
+  heartbeat carries the same figures.
+- Frontend consistency from the A-to-Z click-through: one version
+  (v1.2.3) everywhere, unified CPU figures, deep-link navigation
+  and Ctrl+K landing on the correct tab/section.
+- Installer: hostname DNS verification + real Let's Encrypt gate
+  before "install complete", fresh-install nginx/PHP-FPM repairs,
+  and the release package is `lirapanel-v1.2.3-node.zip`
+  (node, not vps). The bootstrap installer keeps the old `-vps`
+  asset name only when an older version (up to v1.2.1) is pinned.
+- Version bumped to 1.2.3 everywhere (API, agent, CLI, web,
+  installer, docs, website, GitHub README).
+- Honest status: packaged and tested locally (Go, web build and
+  installer dry-run suites); a real fresh install on a VPS has
+  not yet proven this build — test on a throwaway server first.
+
+## v1.2.2 — Frontend consistency: version, CPU, navigation
+- One version everywhere: sidebar, footer, login and Versions &
+  Updates all show v1.2.2 from a single source (API `panel_version`
+  on `/api/v1/branding` + `/api/v1/system/versions`, validated in the
+  UI with the build-time `brand.version` fallback). Fixed the
+  Versions page reading `panel`/`go` instead of the API's
+  `panel_version`/`go_version` (it showed "not reported"), and the
+  update check reading `current`/`latest` instead of
+  `current_version`/`latest_version`. Removed stale v1.0.0/RC27 and
+  Platform v0.8/v0.9 labels.
+- CPU stats unified: `cpu_percent` is now one shared sample (average
+  over a >=2s window, cached) returned identically to every caller,
+  instead of each endpoint consuming the /proc/stat delta since the
+  previous caller. Dashboard header, stats rail (now sharing the
+  same metrics object, refreshed together every 30s), Server Health
+  and the health score agree; widgets are labelled "CPU avg".
+- Navigation: deep-link hash routing (`#websites:add`,
+  `#platform-v9/versions`, `#api/tokens`, `#cache-backups/schedules`)
+  with back/forward support, scroll-to-top on page change, and
+  feature tiles / Ctrl+K entries landing on the correct tab/section
+  (highlighted). Ctrl+K index rebuilt from feature tiles + sidebar
+  submenus + tabbed pages (incl. Versions & Updates), role-filtered,
+  multi-word ranked search. Customer tiles now target explicit
+  subpages instead of the parent default.
+- Desktop sidebar expanded/visible by default (stale collapsed
+  preference reset); header is a single non-wrapping row at all
+  widths. Version bumped to 1.2.2 everywhere.
+- Website creation no longer 502s on a fresh manual install:
+  provisioning uses `systemctl reload-or-restart` for nginx and
+  PHP-FPM (plain `reload` fails when the service is not active yet),
+  a configured PHP pool dir that does not exist (PHP not installed /
+  placeholder env) falls back to the shared PHP socket instead of
+  failing, file writes force their requested mode despite the
+  unit's UMask=0077, and a genuine provisioning failure now returns
+  a clear 500 naming the cause with pool/vhost/enabled-link fully
+  rolled back (retry the same domain after fixing the cause).
+- Installer fresh-install repairs: the panel vhost step now uses
+  `systemctl reload-or-restart nginx` (plain `reload` failed fatally
+  when nginx was installed+enabled but not yet active), and a missing
+  PHP-FPM pool directory / default `www` pool is recreated (only when
+  no existing pool listens on the shared socket; existing pools are
+  never overwritten) before PHP-FPM is started.
+- Panel SSL gate: with `--hostname`, the installer verifies the DNS
+  A record points at this server BEFORE installing (terminal:
+  fix/retry/skip/quit; non-interactive: stops, exit 4, exact fix;
+  `--skip-dns-check` to continue anyway). Let's Encrypt is issued
+  after nginx + firewall are up, with an ACME webroot self-test,
+  certbot log at `/var/log/lirapanel-certbot.log`, root-cause
+  classification (DNS / port 80 firewall / nginx vhost-webroot /
+  CAA / rate limit) and one retry only for transient connection
+  failures. Success is only reported after `https://<hostname>:2087`
+  verifies with the real certificate (no browser warning); on SSL
+  failure the final box says NOT complete with the exact reason,
+  temporary `http://<hostname>/` access, self-signed warning
+  explanation (Advanced -> Proceed) and retry steps, and the
+  installer exits non-zero.
+- Release package renamed: `lirapanel-v1.2.2-node.zip` (was
+  `lirapanel-v<version>-vps.zip` up to v1.2.1; the release bootstrap
+  keeps the old asset name when an older version is pinned).
+
+## v1.2.1 — Release-directory one-command install
 - All install commands now use the release directory:
   `curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s --` followed by the same explicit
   `--with-<feature>` / `--without-<feature>` flags. The panel Install
@@ -12,7 +100,7 @@
   `docs/INSTALL-COMMAND-BUILDER.md` document the one-command install;
   user-facing "install it with…" hints in the panel/API use the same
   release URL. No installer behaviour, flag or default changes.
-  Version bumped to Lirapanel 1.2.1 everywhere.
+  Version bumped to 1.2.1 everywhere.
 
 ## v1.2.0 — Panel hostname installer flow + success box
 - Installer `--hostname=panel.example.com` (or `--hostname HOST`,
@@ -99,7 +187,7 @@ Semantic Versioning).
 
 ## [1.0.0-rc27] — Email/Database create, change password, export/import, upload limits (VPS test)
 
-the project owner rc27 requests, backend + frontend:
+Salman rc27 requests, backend + frontend:
 
 - **Rich create flows**: Email Accounts and Databases create are now
   modern cards — header icon/description, context stat cards, domain
@@ -145,7 +233,7 @@ limits, and a large import through the panel nginx vhost.
 
 ## [1.0.0-rc26] — "LiraPanel / Web Panel" logo text (VPS test)
 
-the project owner: beside the logo write "LiraPanel" with "Web Panel"
+Salman: beside the logo write "LiraPanel" with "Web Panel"
 underneath. The "Community edition" text is removed from the
 logo, sidebar and login branding — the sidebar/loading logo and
 the login BrandMark now show the fox icon with "LiraPanel" and
@@ -156,7 +244,7 @@ docs/UPGRADE-v1.0.0-rc25-to-v1.0.0-rc26.md.
 
 ## [1.0.0-rc25] — Final LiraPanel fox logo (VPS test)
 
-the project owner finalised the LiraPanel logo: geometric fox forming the
+Salman finalised the LiraPanel logo: geometric fox forming the
 letter L in teal/copper, with "LiraPanel / WEB PANEL" in the full
 lockup. In the installed web panel only the icon mark is used by
 default (login, sidebar, topbar) and the favicon is icon-only
@@ -168,10 +256,10 @@ docs/UPGRADE-v1.0.0-rc24-to-v1.0.0-rc25.md.
 
 ## [1.0.0-rc24] — Admin port 2087 / user port 2083 HTTPS, IP Management public IPs only (VPS test)
 
-the project owner: only 2087 for admin and only 2083 for user/reseller; and
+Salman: only 2087 for admin and only 2083 for user/reseller; and
 IP Management showed 100.64.0.3 (tailscale0), 172.17.0.1
 (docker0) and a Tailscale IPv6 when the server's real public IPs
-are 93.184.216.37/.8 on ens3. rc24: panel nginx vhosts on
+are 93.184.216.34/.8 on ens3. rc24: panel nginx vhosts on
 2087 (admin) + 2083 (customer/reseller), both HTTPS
 (Let's Encrypt panel-hostname certificate when present, otherwise
 a clearly labelled self-signed certificate generated by the
@@ -184,7 +272,7 @@ on real interfaces — private, CGNAT/Tailscale, Docker/bridge,
 loopback, link-local and documentation ranges are excluded,
 stale detected records are cleaned up on upgrade (assigned or
 website-used records are kept until moved), and manually added
-IPs must be public. Also fixed (the project owner live): Nextcloud install
+IPs must be public. Also fixed (Salman live): Nextcloud install
 failed with "download larger than 200 MiB limit" — the official
 package is ~283 MiB (MediaWiki ~102 MiB, all other catalog
 packages <45 MiB, audited). CMS downloads now stream with a
@@ -195,7 +283,7 @@ docs/UPGRADE-v1.0.0-rc23-to-v1.0.0-rc24.md.
 
 ## [1.0.0-rc23] — Docker HTTPS + pasted credentials, Fail2ban/ClamAV default, install builder (VPS test)
 
-the project owner: Docker app install (Uptime Kuma) with HTTPS selected and his
+Salman: Docker app install (Uptime Kuma) with HTTPS selected and his
 own username/password pasted showed another system-created access and
 an HTTP URL that did not visit over HTTPS; hostname installs showed
 only the IP; wp-content showed the WordPress logo in File Manager;
@@ -214,7 +302,7 @@ docs/INSTALL-COMMAND-BUILDER.md.
 
 ## [1.0.0-rc22] — Clean login: no demo preview, Open WebMail (VPS test)
 
-the project owner: the "View demo (API offline)" section with Demo
+Salman: the "View demo (API offline)" section with Demo
 admin/customer/reseller buttons on the login page is not needed —
 removed completely, no demo preview entry anywhere visible; if the
 API is offline, sign-in shows an honest connection error only, and a
@@ -227,7 +315,7 @@ docs/UPGRADE-v1.0.0-rc21-to-v1.0.0-rc22.md.
 
 ## [1.0.0-rc21] — Stylish panel + webmail login pages (VPS test)
 
-the project owner: LiraPanel login page more stylish/modern with a Webmail Login
+Salman: LiraPanel login page more stylish/modern with a Webmail Login
 link, webmail login page stylish like the hosting panel; correction —
 no forgot-password link and no 2FA field on the clean login page
 (email + password + Webmail link only), 2FA code step appears only
@@ -239,7 +327,7 @@ matching `#webmail-login` page, and a real Roundcube sign-in bridge
 
 ## [1.0.0-rc20] — IP Management, PHP for every role, Add Website app select + CMS live progress (VPS test)
 
-the project owner: IP Management for multi-IP VPS/dedicated servers (detect at
+Salman: IP Management for multi-IP VPS/dedicated servers (detect at
 setup, admin adds IPs later, assign dedicated/shared/multiple IPs to
 user/reseller, stylish page); PHP version + all extensions selectable
 by admin/user/reseller with admin rebuild, fixing Account & Tools >
@@ -257,7 +345,7 @@ yet. See docs/UPGRADE-v1.0.0-rc19-to-v1.0.0-rc20.md.
 
 ## [1.0.0-rc19] — Docker apps open on a direct public port, no blank app links (VPS test)
 
-the project owner live: installed n8n, clicked http://<server>:8080/apps/n8n/ and
+Salman live: installed n8n, clicked http://<server>:8080/apps/n8n/ and
 nothing/blank came. n8n (like Uptime Kuma, WordPress, Nextcloud,
 Vaultwarden, Ghost, Matomo, phpMyAdmin) serves absolute asset paths
 (/static/...) that break under a /apps/<stack>/ sub-path proxy. rc19:
@@ -266,7 +354,7 @@ all 9 HTTP Docker catalog apps publish a direct public port
 URL env for n8n/Ghost/Nextcloud/Vaultwarden); MySQL/PostgreSQL/Redis
 stay localhost-only. Existing localhost-bound catalog stacks are
 repaired automatically on the stack list after upgrade (compose bind
-rewritten, containers recreated, data/volumes kept) — the project owner's n8n
+rewritten, containers recreated, data/volumes kept) — Salman's n8n
 fixes itself without reinstall. Access cards show the public URL
 with a create-admin-immediately warning, Open App stays disabled
 "Starting… wait" until the app health check answers, and CMS
@@ -278,7 +366,7 @@ as access_url. See docs/UPGRADE-v1.0.0-rc18-to-v1.0.0-rc19.md.
 
 ## [1.0.0-rc18] — Add Website lands on All Sites, catalog logos, no blank pages (VPS test)
 
-the project owner live on rc17: Add Website, add a website, then the same blank
+Salman live on rc17: Add Website, add a website, then the same blank
 Add Website page — by default it should go to Websites > All Sites.
 rc18 makes a successful create ALWAYS redirect to All Sites (even when
 the follow-up SSL request or list refresh fails), with the new site
@@ -287,7 +375,7 @@ there (URL, PHP, SSL status, document root, next step). A React error
 boundary (root + per-page) means a render problem can never blank the
 panel again — it shows the error with Reload / Go to Dashboard, and
 list API responses are normalised so a non-array can never crash a
-page. the project owner also reported CMS Catalog and Docker catalog icons
+page. Salman also reported CMS Catalog and Docker catalog icons
 missing: Nextcloud, n8n, Vaultwarden, Uptime Kuma, Moodle, MediaWiki,
 phpMyAdmin and MariaDB real product logos were added (116 icons,
 icons-sprite-v18), catalog icon slugs are validated against the sprite
@@ -299,7 +387,7 @@ docs/UPGRADE-v1.0.0-rc17-to-v1.0.0-rc18.md.
 
 ## [1.0.0-rc17] — Full offline package, instant icons (VPS test)
 
-the project owner: after login the folder icons arrived with some delay — is an
+Salman: after login the folder icons arrived with some delay — is an
 external CDN or third party used? He needs the full package. Answer:
 no CDN was ever used (icons were self-hosted PNGs), but 105 tiles meant
 105 separate icon requests with no cache headers and no compression.
@@ -316,7 +404,7 @@ docs/UPGRADE-v1.0.0-rc16-to-v1.0.0-rc17.md.
 
 ## [1.0.0-rc16] — Dashboard one box, thin category lines (VPS test)
 
-the project owner: the left category label column on the dashboard is not
+Salman: the left category label column on the dashboard is not
 needed; instead put all categories in one box separated by a thin
 line. Removed the 188px left category column (admin + customer/
 reseller dashboards); all categories now sit in ONE card, each
@@ -328,7 +416,7 @@ docs/UPGRADE-v1.0.0-rc15-to-v1.0.0-rc16.md.
 
 ## [1.0.0-rc15] — Dashboard right stats rail (VPS test)
 
-the project owner: feature tiles stay in the middle, add a bar on the right
+Salman: feature tiles stay in the middle, add a bar on the right
 showing storage, health, email and other things. Admin dashboard now
 has a sticky ~330px right rail (storage used/total/free + top
 websites by disk, CPU/RAM/bandwidth, server health + security
@@ -345,7 +433,7 @@ endpoints. See docs/UPGRADE-v1.0.0-rc14-to-v1.0.0-rc15.md.
 
 ## [1.0.0-rc14] — Powerful / modern / professional (VPS test)
 
-the project owner: make it more powerful, upgraded, modern and professional;
+Salman: make it more powerful, upgraded, modern and professional;
 delete Invoice/Billing menu; add language selector with 50+ world
 languages. Command palette Ctrl+K global search, notifications
 centre, onboarding checklist, activity timeline, security score +
@@ -359,7 +447,7 @@ Accessibility/print polish. See docs/POWERFUL-UPGRADE.md roadmap.
 
 ## [1.0.0-rc13] — Marketplace menu removed (VPS test)
 
-the project owner: Marketplace and Applications both in menu — no need
+Salman: Marketplace and Applications both in menu — no need
 Marketplace. Removed Marketplace top-level sidebar menu (admin,
 customer, reseller) and dashboard tile; installs live only under
 Applications with submenus Installed / WordPress / CMS Catalog.
@@ -676,7 +764,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
 - **Release candidate, not production.** Stub/unit/demo-tested in
   the build environment (API 85 test funcs, agent 17, acceptance
   script demo PASS=22); no live-VPS, live-PostgreSQL or live-mTLS
-  proof yet — the project owner's test-VPS run + acceptance log is that proof.
+  proof yet — Salman's test-VPS run + acceptance log is that proof.
   22/31 modules Partial; API still runs as root; panel HTTP :8080
   until a domain + SSL; working name, final name TBD.
 

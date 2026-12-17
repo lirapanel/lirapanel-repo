@@ -134,18 +134,18 @@ export const TILE_SECTIONS: TileSection[] = [
   { id: "files-data", title: "Files, Databases & Backups", tiles: [
     { label: "File Manager", desc: "Browse, edit, upload, download", page: "files", keywords: "files upload edit" },
     { label: "Upload Files", desc: "Drag and drop files into a site", page: "files", keywords: "upload drag drop" },
-    { label: "Disk Usage", desc: "Usage vs plan per account", page: "api", keywords: "disk quota usage" },
+    { label: "Disk Usage", desc: "Usage vs plan per account", page: "api#usage", keywords: "disk quota usage" },
     { label: "Website Usage & Logs", desc: "Disk, bandwidth, error logs", page: "settings:logs", keywords: "logs usage bandwidth" },
     { label: "Databases", desc: "MariaDB databases and users", page: "databases:all", keywords: "mysql mariadb" },
     { label: "Create Database", desc: "New database + user, shown once", page: "databases:all", keywords: "mysql mariadb new" },
     { label: "Database in Backup", desc: "Include a DB dump in a backup", page: "backups", keywords: "dump export" },
-    { label: "Store Backend", desc: "JSON store or PostgreSQL status", page: "platform-v9", keywords: "postgres postgresql store" },
+    { label: "Store Backend", desc: "JSON store or PostgreSQL status", page: "platform-v9#store", keywords: "postgres postgresql store" },
     { label: "Backups", desc: "Create and restore backups", page: "backups" },
     { label: "Restore Backup", desc: "Restore a site from a backup", page: "backups", keywords: "restore recover" },
-    { label: "Backup Schedules", desc: "Automatic backup timing", page: "cache-backups", keywords: "schedule automatic" },
-    { label: "S3 Destinations", desc: "Remote backup storage", page: "cache-backups", keywords: "s3 remote destination rclone" },
-    { label: "Encrypted Backup", desc: "Upload / encrypt a backup", page: "cache-backups", keywords: "encrypt passphrase" },
-    { label: "Cache / Redis", desc: "Per-website cache, purge", page: "cache-backups", keywords: "redis cache purge" },
+    { label: "Backup Schedules", desc: "Automatic backup timing", page: "cache-backups#schedules", keywords: "schedule automatic" },
+    { label: "S3 Destinations", desc: "Remote backup storage", page: "cache-backups#s3", keywords: "s3 remote destination rclone" },
+    { label: "Encrypted Backup", desc: "Upload / encrypt a backup", page: "cache-backups#encrypted", keywords: "encrypt passphrase" },
+    { label: "Cache / Redis", desc: "Per-website cache, purge", page: "cache-backups#cache", keywords: "redis cache purge" },
   ]},
   { id: "apps-php", title: "Applications, PHP & Developer", tiles: [
     { label: "Applications", desc: "One-click app catalogue", page: "applications:catalog", keywords: "install apps cms catalog" },
@@ -157,19 +157,19 @@ export const TILE_SECTIONS: TileSection[] = [
     { label: "Switch PHP Version", desc: "Per-website PHP version", page: "settings:php-manager", keywords: "php change" },
     { label: "Web Server", desc: "Nginx / Apache choice", page: "platform:web-server", keywords: "nginx apache vhost" },
     { label: "Config Preview", desc: "Generated server config", page: "platform:web-server", keywords: "nginx config preview" },
-    { label: "Config Export / Import", desc: "Encrypted panel config backup", page: "platform-v9", keywords: "export import migrate" },
-    { label: "Developer Apps", desc: "Node, Python, Ruby, Go, Bun apps", page: "developer", keywords: "node python app runtime" },
-    { label: "Create App", desc: "New app on its own domain/port", page: "developer", keywords: "node python create" },
-    { label: "Workers", desc: "Background worker processes", page: "developer", keywords: "queue worker background" },
-    { label: "App Logs", desc: "Logs and restart per app", page: "developer", keywords: "logs restart" },
+    { label: "Config Export / Import", desc: "Encrypted panel config backup", page: "platform-v9#config", keywords: "export import migrate" },
+    { label: "Developer Apps", desc: "Node, Python, Ruby, Go, Bun apps", page: "developer#apps", keywords: "node python app runtime" },
+    { label: "Create App", desc: "New app on its own domain/port", page: "developer#create-app", keywords: "node python create" },
+    { label: "Workers", desc: "Background worker processes", page: "developer#workers", keywords: "queue worker background" },
+    { label: "App Logs", desc: "Logs and restart per app", page: "developer#apps", keywords: "logs restart" },
   ]},
   { id: "docker-monitor", title: "Docker, Git, Cron & Monitoring", tiles: [
     { label: "Docker Compose Stacks", desc: "Stacks and their containers", page: "docker:stacks", keywords: "docker compose stacks containers" },
     { label: "Containers", desc: "Start, stop, logs, remove", page: "docker:containers", keywords: "docker container" },
     { label: "Create Container", desc: "Image, ports, environment", page: "docker:containers", keywords: "docker run new" },
     { label: "Images & Volumes", desc: "Pulled images, named volumes", page: "docker:containers", keywords: "docker image volume" },
-    { label: "Deploy from Git", desc: "Clone, build and deploy a repo", page: "developer", keywords: "git github deploy repository" },
-    { label: "Deployments & Rollback", desc: "Deployment history, roll back", page: "developer", keywords: "git rollback deployment" },
+    { label: "Deploy from Git", desc: "Clone, build and deploy a repo", page: "developer#deploy", keywords: "git github deploy repository" },
+    { label: "Deployments & Rollback", desc: "Deployment history, roll back", page: "developer#deployments", keywords: "git rollback deployment" },
     { label: "Stack from Git", desc: "Docker Compose stack from a repo", page: "docker:stacks", keywords: "git docker compose" },
     { label: "Cron Jobs", desc: "Scheduled commands", page: "cron", keywords: "schedule crontab task" },
     { label: "Add Cron Job", desc: "e.g. 0 3 * * * nightly job", page: "cron", keywords: "create schedule" },
@@ -198,22 +198,22 @@ export const TILE_SECTIONS: TileSection[] = [
     { label: "Announcements", desc: "Notices on customer dashboards", page: "settings:announcements", keywords: "announcement notice news" },
     { label: "Support Tickets", desc: "Customer tickets and replies", page: "support", keywords: "ticket help" },
     { label: "New Ticket", desc: "Open a support ticket", page: "support", keywords: "ticket create" },
-    { label: "API Tokens & CLI", desc: "Scoped tokens for automation", page: "api", keywords: "api token cli automation" },
-    { label: "White-Label Branding", desc: "Panel name, logo text, colours", page: "api", keywords: "branding white label logo" },
-    { label: "Plugins", desc: "Installed plugins and tokens", page: "plugins-remote", keywords: "plugin install manifest" },
-    { label: "Remote Jobs", desc: "Run a job on a remote server", page: "plugins-remote", keywords: "remote job agent" },
-    { label: "Plugin Signing", desc: "Trusted publishers, sign manifests", page: "platform-v9", keywords: "signing publisher signature" },
+    { label: "API Tokens & CLI", desc: "Scoped tokens for automation", page: "api#tokens", keywords: "api token cli automation" },
+    { label: "White-Label Branding", desc: "Panel name, logo text, colours", page: "api#branding", keywords: "branding white label logo" },
+    { label: "Plugins", desc: "Installed plugins and tokens", page: "plugins-remote#plugins", keywords: "plugin install manifest" },
+    { label: "Remote Jobs", desc: "Run a job on a remote server", page: "plugins-remote#remote-jobs", keywords: "remote job agent" },
+    { label: "Plugin Signing", desc: "Trusted publishers, sign manifests", page: "platform-v9#signing", keywords: "signing publisher signature" },
   ]},
   { id: "server-settings", title: "Server, Access & Settings", tiles: [
     { label: "Servers", desc: "This VPS and registered remotes", page: "servers" },
     { label: "Add Remote Server", desc: "Register + agent heartbeat token", page: "servers", keywords: "remote agent enroll" },
     { label: "Cloud Servers", desc: "Hetzner / DigitalOcean / Cloudflare", page: "platform:ai-cloud", keywords: "hetzner digitalocean cloud" },
-    { label: "Versions & Updates", desc: "Panel versions, update check", page: "platform-v9", keywords: "version update upgrade" },
+    { label: "Versions & Updates", desc: "Panel versions, update check", page: "platform-v9#versions", keywords: "version update upgrade" },
     { label: "Malware & Integrity", desc: "ClamAV scan, file integrity", page: "security:malware", keywords: "clamav malware scan integrity waf modsecurity" },
     { label: "IP Management", desc: "Shared & dedicated IPs, assign to accounts", page: "platform:ip-management", keywords: "ip address dedicated shared rdns assign ipv4 ipv6" },
     { label: "Roles & Permissions", desc: "Custom roles (RBAC)", page: "platform:rbac-sso", keywords: "rbac roles permissions" },
     { label: "Single Sign-On", desc: "OIDC / SSO settings", page: "platform:rbac-sso", keywords: "sso oidc google" },
-    { label: "Agent mTLS", desc: "Agent certificates, CA rotation", page: "platform-v9", keywords: "mtls certificate agent" },
+    { label: "Agent mTLS", desc: "Agent certificates, CA rotation", page: "platform-v9#mtls", keywords: "mtls certificate agent" },
     { label: "AI Assistant", desc: "Chat with your own AI provider", page: "platform:ai-cloud", keywords: "ai chat assistant" },
     { label: "AI Provider Settings", desc: "Your API key, stored server-side", page: "platform:ai-cloud", keywords: "ai key openai provider" },
     { label: "Settings", desc: "Password, panel domain, PHP, logs", page: "settings:general" },
@@ -245,7 +245,7 @@ export function DashboardTiles({ go, dark, toggleTheme }: {
   const total = TILE_SECTIONS.reduce((n, s) => n + s.tiles.length, 0);
   const shown = sections.reduce((n, s) => n + s.tiles.length, 0);
 
-  // rc16 dashboard (the project owner): exactly 7 tiles per row on desktop (xl+),
+  // rc16 dashboard (Salman): exactly 7 tiles per row on desktop (xl+),
   // 5 / 4 / 3 / 2 on smaller screens. No left category label column —
   // all categories inside ONE box, each separated by a thin divider
   // line with a small category title on the line, tiles full width.
@@ -279,7 +279,7 @@ export function DashboardTiles({ go, dark, toggleTheme }: {
             const open = q ? true : !collapsed[s.id];
             return (
               <section key={s.id} className={si > 0 ? "" : ""}>
-                {/* rc16 (the project owner): no left category column wasting space.
+                {/* rc16 (Salman): no left category column wasting space.
                     All categories live in ONE box; each category is
                     separated by a thin line (chikon dag) with a small
                     category title sitting on the line. */}
@@ -560,7 +560,7 @@ export function ServiceMonitorPage({ demo, servers }: { demo: boolean; servers: 
 
         {metrics ? (
           <div className="mon-cards">
-            <MonitorCard label="CPU Usage" color="#0891b2" value={String(Math.round(metrics.cpu_percent))} unit="%"
+            <MonitorCard label="CPU avg" color="#0891b2" value={String(Math.round(metrics.cpu_percent))} unit="%"
               percent={metrics.cpu_percent}
               sub={`Load ${metrics.load1.toFixed(2)} / ${metrics.load5.toFixed(2)} / ${metrics.load15.toFixed(2)} (1/5/15m)`} />
             <MonitorCard label="Memory" color="#7c3aed"

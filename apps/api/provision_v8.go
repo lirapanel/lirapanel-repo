@@ -44,13 +44,23 @@ func (p *Provisioner) defaultPHPVersion() string {
 	return "8.3"
 }
 
+// sanitizePHPVersion maps an empty or malformed version to the
+// default. Stored records from before create-time validation could
+// hold values like "../../etc"; they must never reach a filepath.Join
+// under the PHP etc root (path traversal into arbitrary pool.d dirs).
+func (p *Provisioner) sanitizePHPVersion(version string) string {
+	version = strings.TrimSpace(version)
+	if !phpVersionRe.MatchString(version) {
+		return p.defaultPHPVersion()
+	}
+	return version
+}
+
 // phpPoolDirFor returns the pool.d for a version. When LIRA_PHP_POOL_DIR is
 // set explicitly (installer/tests) and the version is the default, that dir
 // wins; other versions resolve under the etc root. Empty = no pool mgmt.
 func (p *Provisioner) phpPoolDirFor(version string) string {
-	if version == "" {
-		version = p.defaultPHPVersion()
-	}
+	version = p.sanitizePHPVersion(version)
 	if p.cfg.PHPPoolDir != "" && version == p.defaultPHPVersion() {
 		return p.cfg.PHPPoolDir
 	}
@@ -61,19 +71,20 @@ func (p *Provisioner) phpPoolDirFor(version string) string {
 }
 
 func (p *Provisioner) phpServiceFor(version string) string {
-	if version == "" || version == p.defaultPHPVersion() {
+	version = p.sanitizePHPVersion(version)
+	if version == p.defaultPHPVersion() {
 		return p.cfg.PHPService
 	}
 	return currentOSInfo().phpServiceName(version)
 }
 
 // phpSockFor: per-site pool socket when pools are managed, else the
-// version's shared FPM socket.
+// version's shared FPM socket. A configured pool dir that does not
+// exist on a real install (PHP not installed for that version) also
+// falls back to the shared socket — see poolDirUsable.
 func (p *Provisioner) phpSockFor(domain, version string) string {
-	if version == "" {
-		version = p.defaultPHPVersion()
-	}
-	if p.phpPoolDirFor(version) != "" {
+	version = p.sanitizePHPVersion(version)
+	if p.poolDirUsable(p.phpPoolDirFor(version)) {
 		return "/run/php/lirapanel-" + domain + ".sock"
 	}
 	if version == p.defaultPHPVersion() && p.cfg.PHPSock != "" {
@@ -82,18 +93,34 @@ func (p *Provisioner) phpSockFor(domain, version string) string {
 	return currentOSInfo().phpSocketPath(version)
 }
 
+// poolDirs returns every pool.d a site pool may live in: the
+// configured default dir plus each supported version's dir.
+func (p *Provisioner) poolDirs() []string {
+	seen := map[string]bool{}
+	var dirs []string
+	add := func(d string) {
+		if d != "" && !seen[d] {
+			seen[d] = true
+			dirs = append(dirs, d)
+		}
+	}
+	add(p.cfg.PHPPoolDir)
+	for _, v := range supportedPHPVersions {
+		add(filepath.Join(p.phpEtcRoot(), v, "fpm", "pool.d"))
+	}
+	// Manager versions beyond the installer-supported set (8.1/8.5)
+	// can also hold pools after a PHP-manager install.
+	for _, v := range phpManagerVersions {
+		add(filepath.Join(p.phpEtcRoot(), v, "fpm", "pool.d"))
+	}
+	return dirs
+}
+
 // removeStalePools deletes this site's pool file from every other PHP
 // version's pool.d so switching version cannot leave two pools listening
 // on the same socket.
 func (p *Provisioner) removeStalePools(domain, keepDir string) {
-	dirs := map[string]bool{}
-	if p.cfg.PHPPoolDir != "" {
-		dirs[p.cfg.PHPPoolDir] = true
-	}
-	for _, v := range supportedPHPVersions {
-		dirs[filepath.Join(p.phpEtcRoot(), v, "fpm", "pool.d")] = true
-	}
-	for d := range dirs {
+	for _, d := range p.poolDirs() {
 		if d != keepDir {
 			_ = os.Remove(filepath.Join(d, "lirapanel-"+domain+".conf"))
 		}

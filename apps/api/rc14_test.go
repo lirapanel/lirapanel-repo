@@ -120,7 +120,7 @@ func TestRC14NotificationsRead(t *testing.T) {
 		}
 	}
 	if kinds["invoice"] {
-		t.Fatal("invoices must not surface in notifications (the project owner rc14 correction)")
+		t.Fatal("invoices must not surface in notifications (Salman rc14 correction)")
 	}
 	for _, want := range []string{"announcement", "ticket", "website_suspended", "security"} {
 		if !kinds[want] {
@@ -384,7 +384,7 @@ func TestRC14CronPresetsOptimizeCacheAnd360(t *testing.T) {
 	}
 	data := rc14Data(t, out)
 	if _, present := data["invoices"]; present {
-		t.Fatal("360 must not surface invoices (the project owner rc14 correction)")
+		t.Fatal("360 must not surface invoices (Salman rc14 correction)")
 	}
 	if data["user"].(map[string]any)["email"] != "customer@lirapanel.local" ||
 		int(data["usage"].(map[string]any)["websites"].(float64)) != 1 {

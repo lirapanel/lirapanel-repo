@@ -1,6 +1,6 @@
 # Upgrade LiraPanel v1.0.0-rc17 → v1.0.0-rc18
 
-Release candidate, test VPS only. rc18 fixes the project owner's live rc17 report:
+Release candidate, test VPS only. rc18 fixes Salman's live rc17 report:
 Add Website stayed on the blank Add Website page after creating a site.
 Now a successful create always lands on Websites > All Sites with the
 new site highlighted at the top and a success access card (URL, PHP,

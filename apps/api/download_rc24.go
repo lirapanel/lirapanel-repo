@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package main
 
-// rc24: large CMS downloads (the project owner live bug: Nextcloud install
+// rc24: large CMS downloads (Salman live bug: Nextcloud install
 // failed with "download larger than 200 MiB limit" — the official
 // Nextcloud latest.zip is ~283 MiB, MediaWiki ~102 MiB; every other
 // catalog package is under 45 MiB, audited 2026-12-17).

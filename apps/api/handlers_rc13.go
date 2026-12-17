@@ -2,7 +2,7 @@
 package main
 
 // rc13: delete an installed CMS app with or without its database
-// (the project owner). App files are cleared from the website docroot (the
+// (Salman). App files are cleared from the website docroot (the
 // website/vhost itself stays), the installed-app record is removed,
 // and the database + user are dropped only when delete_database is
 // true. Owner-scoped like every other resource endpoint.

@@ -147,7 +147,7 @@ func TestRC19ExistingN8nRepairOnStackList(t *testing.T) {
 	rc19.install(t)
 	admin := a.sessions.create("usr_admin")
 
-	// the project owner's existing n8n: localhost-bound, proxy access_url,
+	// Salman's existing n8n: localhost-bound, proxy access_url,
 	// data volume present. No reinstall must be needed.
 	composePath := writeStackCompose(t, root, "n8n", `services:
   app:

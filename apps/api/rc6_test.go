@@ -672,7 +672,7 @@ func TestRC6FirstLoginSecurityFlags(t *testing.T) {
 		t.Fatalf("security flags: %v", data)
 	}
 	// Real email + password changed + 2FA on -> no prompt.
-	adminUser.Email = "paneluser@real-domain.com"
+	adminUser.Email = "salman@real-domain.com"
 	adminUser.TOTPEnabled = true
 	code, out = do(t, h, "GET", "/api/v1/auth/me", admin, "")
 	data = out["data"].(map[string]any)

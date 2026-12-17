@@ -14,7 +14,7 @@
 // backend): the error is shown in place instead of breaking the page.
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { apiDownload, apiRequest } from "./api";
-import { brand } from "./config/brand";
+import { brand, currentPanelVersion, normalizePanelVersion } from "./config/brand";
 
 const card = "rounded-2xl bg-white ring-1 ring-slate-900/[.06] shadow-[0_1px_2px_rgba(16,24,40,.05),0_12px_32px_-20px_rgba(16,24,40,.22)] dark:bg-[#121c2e] dark:ring-white/10 dark:shadow-none";
 const inputCls = "w-full rounded-[10px] bg-white px-3.5 py-2.5 text-[14px] text-ink ring-1 ring-slate-900/10 outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-mint-500 disabled:opacity-50 dark:bg-white/[.05] dark:ring-white/15 dark:text-slate-100 dark:placeholder:text-slate-500";
@@ -77,7 +77,7 @@ function LoadError({ what, error, onRetry }: { what: string; error: string; onRe
       <p className="text-[13.5px] leading-relaxed text-red-700 dark:text-red-300">
         <strong>{what} could not be loaded:</strong> {error}
       </p>
-      <p className={noteCls}>If this panel&apos;s backend is older than v0.9.0 the endpoint may not exist yet — the rest of this page still works.</p>
+      <p className={noteCls}>If this panel&apos;s backend is older than the web UI the endpoint may not exist yet — the rest of this page still works.</p>
       <button className={btnGhost} onClick={onRetry}>Retry</button>
     </div>
   );
@@ -184,8 +184,18 @@ function GenericExtras({ row, known }: { row: Row; known: string[] }) {
 type RunFn = (key: string, fn: () => Promise<Row>, ok: string) => Promise<Row | null>;
 interface TabProps { demo: boolean; run: RunFn; busy: string; setBusy: (b: string) => void; setMsg: (m: Msg) => void }
 
-export function V9Page({ demo }: { demo: boolean }) {
-  const [tab, setTab] = useState("mtls");
+export const V9_TABS = ["mtls", "store", "sso", "signing", "versions", "config"] as const;
+export function V9Page({ demo, initialTab = "" }: { demo: boolean; initialTab?: string }) {
+  const [tab, setTab] = useState<string>(
+    (V9_TABS as readonly string[]).includes(initialTab) ? initialTab : "mtls");
+  // Deep link / feature tile targeting a tab (e.g. #platform-v9/versions).
+  useEffect(() => {
+    if ((V9_TABS as readonly string[]).includes(initialTab)) setTab(initialTab);
+  }, [initialTab]);
+  const selectTab = (id: string) => {
+    setTab(id);
+    window.history.replaceState(null, "", `#platform-v9/${id}`);
+  };
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState("");
   const tabs = [
@@ -209,9 +219,9 @@ export function V9Page({ demo }: { demo: boolean }) {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[24px] font-bold tracking-tight">Platform &amp; Security v0.9</h1>
+        <h1 className="text-[24px] font-bold tracking-tight">Platform &amp; Security</h1>
         <p className={noteCls}>
-          v0.9.0 — agent mTLS, the store backend (JSON by default, PostgreSQL optional),
+          {brand.name} v{currentPanelVersion()} — agent mTLS, the store backend (JSON by default, PostgreSQL optional),
           SSO token verification, plugin publisher signing, version inventory with a
           manual-only update check, and passphrase-encrypted config export/import.
           mTLS is off by default, and private keys are never stored by this page.
@@ -219,18 +229,20 @@ export function V9Page({ demo }: { demo: boolean }) {
       </div>
       <div className="flex flex-wrap gap-2">
         {tabs.map(([id, label]) => (
-          <button key={id} onClick={() => { setTab(id); setMsg(null); }}
+          <button key={id} onClick={() => { selectTab(id); setMsg(null); }}
             className={`rounded-full px-4 py-2 text-[13px] font-semibold ring-1 ${tab === id
               ? "bg-pine-900 text-white ring-pine-900" : "ring-slate-900/10 hover:bg-sand-100 dark:ring-white/15 dark:hover:bg-white/10"}`}>{label}</button>
         ))}
       </div>
       <Banner msg={msg} />
-      {tab === "mtls" && <MtlsTab {...tabProps} />}
-      {tab === "store" && <StoreTab {...tabProps} />}
-      {tab === "sso" && <SsoVerifyTab {...tabProps} />}
-      {tab === "signing" && <SigningTab {...tabProps} />}
-      {tab === "versions" && <VersionsTab {...tabProps} />}
-      {tab === "config" && <ConfigTab {...tabProps} />}
+      <div data-section={tab}>
+        {tab === "mtls" && <MtlsTab {...tabProps} />}
+        {tab === "store" && <StoreTab {...tabProps} />}
+        {tab === "sso" && <SsoVerifyTab {...tabProps} />}
+        {tab === "signing" && <SigningTab {...tabProps} />}
+        {tab === "versions" && <VersionsTab {...tabProps} />}
+        {tab === "config" && <ConfigTab {...tabProps} />}
+      </div>
     </div>
   );
 }
@@ -485,7 +497,7 @@ function SsoVerifyTab({ demo, busy, setBusy, setMsg }: TabProps) {
           {settings && (truthy(settings, "enabled") ? <Badge tone="green">enabled</Badge> : <Badge>disabled</Badge>)}
           <button className={`${btnGhost} ml-auto`} onClick={() => void load()}>Refresh</button>
         </div>
-        <p className={noteCls}>Read-only here — edit SSO settings on the Platform v0.8 page (Roles &amp; SSO). The client secret is never shown.</p>
+        <p className={noteCls}>Read-only here — edit SSO settings on the Platform page (Roles &amp; SSO). The client secret is never shown.</p>
         {loadError
           ? <LoadError what="SSO settings" error={loadError} onRetry={() => void load()} />
           : !settings
@@ -828,6 +840,12 @@ function VersionsTab({ demo, run, busy }: TabProps) {
 
   if (demo) return <DemoNote>On a real install this lists the panel, Go and OS versions plus every bundled dependency version, and offers a manual update check. The check only runs when you press the button — this page never checks automatically.</DemoNote>;
 
+  // v1.2.3: the API reports panel_version / go_version (older builds
+  // used panel / go). Read both, and always fall back to the single
+  // brand.version constant so Panel never shows "not reported".
+  const panelVersion = normalizePanelVersion(
+    versions ? (f(versions, "panel_version") || f(versions, "panel")) : "");
+  const goVersion = versions ? (f(versions, "go_version") || f(versions, "go")) : "";
   const deps: Row[] = versions && Array.isArray(versions.dependencies)
     ? (versions.dependencies as Row[]) : [];
   const shownDeps = deps.filter((d) =>
@@ -838,7 +856,7 @@ function VersionsTab({ demo, run, busy }: TabProps) {
     const r = await run("update-check", () => req("/api/v1/system/update-check"),
       "Update check finished.");
     if (r) setUpdate(rowOf(r));
-    else setUpdateError("The update check failed — see the message above. No update source may be configured, or the backend may be older than v0.9.0.");
+    else setUpdateError("The update check failed — see the message above. No update source may be configured on this panel.");
   }
 
   return (
@@ -846,7 +864,7 @@ function VersionsTab({ demo, run, busy }: TabProps) {
       <section className={`${card} space-y-3 p-6`}>
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-[15px] font-bold">Versions</h2>
-          {versions && f(versions, "panel") && <Badge tone="teal">{brand.name} {f(versions, "panel")}</Badge>}
+          <Badge tone="teal">{brand.name} v{panelVersion}</Badge>
           <button className={`${btnGhost} ml-auto`} onClick={() => void load()}>Refresh</button>
         </div>
         {loadError
@@ -855,10 +873,10 @@ function VersionsTab({ demo, run, busy }: TabProps) {
             ? <p className={noteCls}>Loading…</p>
             : (
               <dl>
-                <KeyValue label="Panel">{f(versions, "panel") || <span className="text-slate-500">not reported</span>}</KeyValue>
-                <KeyValue label="Go">{f(versions, "go") || <span className="text-slate-500">not reported</span>}</KeyValue>
-                <KeyValue label="Operating system">{f(versions, "os") || <span className="text-slate-500">not reported</span>}</KeyValue>
-                <GenericExtras row={versions} known={["panel", "go", "os", "dependencies"]} />
+                <KeyValue label="Panel">v{panelVersion}</KeyValue>
+                <KeyValue label="Go">{goVersion || <span className="text-slate-500">not reported</span>}</KeyValue>
+                <KeyValue label="Operating system">{[f(versions, "os"), f(versions, "arch")].filter(Boolean).join(" / ") || <span className="text-slate-500">not reported</span>}</KeyValue>
+                <GenericExtras row={versions} known={["panel", "panel_version", "go", "go_version", "os", "arch", "dependencies", "app_name"]} />
               </dl>
             )}
       </section>
@@ -909,9 +927,11 @@ function VersionsTab({ demo, run, busy }: TabProps) {
                 : <Badge tone="green">up to date</Badge>)}
             </div>
             <dl>
-              <KeyValue label="Current version">{f(update, "current") || <span className="text-slate-500">not reported</span>}</KeyValue>
-              <KeyValue label="Latest version">{f(update, "latest") || <span className="text-slate-500">not reported</span>}</KeyValue>
-              <GenericExtras row={update} known={["configured", "current", "latest", "update_available", "note"]} />
+              <KeyValue label="Current version">v{normalizePanelVersion(f(update, "current_version") || f(update, "current"))}</KeyValue>
+              <KeyValue label="Latest version">{(f(update, "latest_version") || f(update, "latest"))
+                ? `v${(f(update, "latest_version") || f(update, "latest")).replace(/^v/i, "")}`
+                : <span className="text-slate-500">not reported</span>}</KeyValue>
+              <GenericExtras row={update} known={["configured", "current", "current_version", "latest", "latest_version", "update_available", "note"]} />
             </dl>
             {f(update, "note") && <p className={noteCls}>{f(update, "note")}</p>}
             {truthy(update, "update_available") && (

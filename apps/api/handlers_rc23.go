@@ -5,7 +5,7 @@ package main
 // Fail2ban unban + ClamAV status/scan/update, and the install-command
 // builder catalog.
 //
-// Docker fixes (the project owner):
+// Docker fixes (Salman):
 //  1. Pasted username/password are used exactly — the panel never
 //     creates a second system password next to them. Where the app
 //     supports an env-created admin/database user (Nextcloud, MySQL,

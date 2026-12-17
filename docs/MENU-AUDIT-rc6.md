@@ -35,6 +35,6 @@ access/details, errors are clear, no limited page.
 
 Remaining honest limits: real Let's Encrypt, WordPress download, Docker
 catalog pull, MariaDB import/export and Roundcube/phpMyAdmin login are
-stub/demo-verified here; the project owner's VPS upgrade is the live proof. Catalog
+stub/demo-verified here; Salman's VPS upgrade is the live proof. Catalog
 apps bind 127.0.0.1 ports (reverse-proxy/SSH tunnel to expose). phpMyAdmin
 may ask the database password (panel never stores it).

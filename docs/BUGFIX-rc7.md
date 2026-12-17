@@ -16,7 +16,7 @@ a stateful mock API: two consecutive `--create-test-records` runs,
 PASS with FAIL=0, no duplicate-zone POST, empty state afterwards.
 
 ## 2. phpMyAdmin / Webmail 502 (php-fpm socket mismatch)
-The panel vhost hardcoded `php8.3-fpm.sock`; the project owner's VPS has only
+The panel vhost hardcoded `php8.3-fpm.sock`; Salman's VPS has only
 PHP 8.4 installed, so `/phpmyadmin/` and `/webmail/` returned 502
 (parent repaired the live vhost by hand).
 

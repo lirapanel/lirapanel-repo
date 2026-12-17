@@ -241,7 +241,7 @@ func TestSecuritySSHKeysFirewallAudit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keyLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))) + " paneluser@test"
+	keyLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))) + " salman@test"
 	body, _ := json.Marshal(map[string]string{"public_key": keyLine, "label": "laptop"})
 	code, out := do(t, h, "POST", "/api/v1/security/ssh-keys", admin, string(body))
 	if code != 201 {

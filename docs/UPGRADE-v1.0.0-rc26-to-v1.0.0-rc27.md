@@ -1,6 +1,6 @@
 # Upgrade rc26 -> rc27
 
-the project owner rc27: rich Email/Database create, Change Password for
+Salman rc27: rich Email/Database create, Change Password for
 mailboxes and databases, database export (.sql/.sql.gz) + import
 with progress, and upload-limit controls.
 

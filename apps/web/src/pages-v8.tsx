@@ -129,8 +129,8 @@ export function V8Page({ demo, websites, refresh }: {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[24px] font-bold tracking-tight">Platform v0.8</h1>
-        <p className={noteCls}>v0.8.0 — per-website PHP versions, an optional AI assistant (your own API key), cloud providers, custom roles with SSO settings, and web-server choice. Secrets you enter here are write-only: they are never shown again.</p>
+        <h1 className="text-[24px] font-bold tracking-tight">Platform</h1>
+        <p className={noteCls}>Per-website PHP versions, an optional AI assistant (your own API key), cloud providers, custom roles with SSO settings, and web-server choice. Secrets you enter here are write-only: they are never shown again.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {tabs.map(([id, label]) => (
@@ -722,7 +722,7 @@ function RolesTab({ demo, run, busy, setMsg }: TabProps) {
             ? <Badge tone="green">client configured</Badge> : <Badge tone="amber">not configured</Badge>)}
           {sso.enabled ? <Badge tone="green">enabled</Badge> : <Badge>disabled</Badge>}
         </div>
-        <Warn><strong>Skeleton in v0.8.0:</strong> you can save OIDC settings here and test issuer discovery, but treat the full sign-in/callback flow as unproven until you have tested it end to end on your install. Keep a working local admin login — do not depend on SSO alone for access.</Warn>
+        <Warn><strong>Note:</strong> you can save OIDC settings here and test issuer discovery, but treat the full sign-in/callback flow as unproven until you have tested it end to end on your install. Keep a working local admin login — do not depend on SSO alone for access.</Warn>
         <p className={noteCls}>The client secret is stored server-side and never displayed; leave it blank to keep the saved secret. “Allowed domain” optionally restricts sign-ins to one email domain.</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div><label className={labelCls}>Issuer URL</label>

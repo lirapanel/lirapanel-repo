@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# LiraPanel v1.2.1 mocked-OS matrix test (v1.1.0 multi-OS).
+# LiraPanel v1.2.3 mocked-OS matrix test (v1.1.0 multi-OS).
 #
 # For each supported OS, writes a fake /etc/os-release and runs the
 # installer with --os-info and --dry-run (full feature flags), then

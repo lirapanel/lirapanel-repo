@@ -260,8 +260,8 @@ func TestRC2LegacyPluginSignatureVerifies(t *testing.T) {
 }
 
 func TestRC2VersionAndHealth(t *testing.T) {
-	if version != "1.2.1" {
-		t.Fatalf("version = %q, want 1.2.1", version)
+	if version != "1.2.3" {
+		t.Fatalf("version = %q, want 1.2.3", version)
 	}
 	code, out := do(t, testApp(t), "GET", "/health", "", "")
 	if code != 200 || out["service"] != "lirapanel-api" || out["app_name"] != "LiraPanel" {

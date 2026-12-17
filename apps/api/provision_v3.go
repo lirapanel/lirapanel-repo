@@ -188,24 +188,55 @@ func (p *Provisioner) ApplySite(ctx context.Context, domain string, o SiteOpts) 
 			}
 		}
 	}
+	avail := filepath.Join(p.cfg.NginxAvailable, p.vhostName(domain))
+	enabled := filepath.Join(p.cfg.NginxEnabled, p.vhostName(domain))
+	// Snapshot the exact prior state before mutating anything.
+	// ApplySite also runs on EXISTING sites (PHP switch, suspend,
+	// alias, settings): rolling back by deleting vhost+pool (the old
+	// behaviour) destroyed a live site when e.g. nginx -t failed for
+	// an unrelated reason. Restore, don't delete. For a brand-new
+	// site the snapshots simply don't exist and restore removes.
+	snaps := []fileSnapshot{
+		snapshotFile(avail), snapshotFile(enabled), snapshotFile(avail + ".pre-apply"),
+	}
+	for _, dir := range p.poolDirs() {
+		snaps = append(snaps, snapshotFile(filepath.Join(dir, "lirapanel-"+domain+".conf")))
+	}
+	poolReloaded := false
+	rollback := func() {
+		for _, s := range snaps {
+			s.restore()
+		}
+		if poolReloaded && !p.cfg.SkipServiceOps {
+			_, _ = p.run(ctx, "", p.cfg.SystemctlBin,
+				"reload-or-restart", p.phpServiceFor(o.PHPVersion))
+		}
+	}
 	if o.RedirectTo == "" {
 		// v0.8.0: pool lives in the selected PHP version's pool.d; stale
 		// pools in other versions are removed so a switch really switches.
-		if poolDir := p.phpPoolDirFor(o.PHPVersion); poolDir != "" {
+		// A pool dir that does not exist on a real install (PHP version
+		// not installed) falls back to the shared socket instead of
+		// failing the whole create — see poolDirUsable.
+		if poolDir := p.phpPoolDirFor(o.PHPVersion); p.poolDirUsable(poolDir) {
 			poolPath := filepath.Join(poolDir, "lirapanel-"+domain+".conf")
 			if err := writeFileAtomic(poolPath, []byte(p.phpPoolOpts(domain, o.PHP)), 0o644); err != nil {
-				return err
+				rollback()
+				return fmt.Errorf("writing PHP-FPM pool %s failed, rolled back: %w", poolPath, err)
 			}
 			p.removeStalePools(domain, poolDir)
 			if !p.cfg.SkipServiceOps {
-				if _, err := p.run(ctx, "", p.cfg.SystemctlBin, "restart", p.phpServiceFor(o.PHPVersion)); err != nil {
-					return fmt.Errorf("php-fpm restart failed: %w", err)
+				// reload-or-restart also starts PHP-FPM when it is
+				// not running yet on a fresh install.
+				if _, err := p.run(ctx, "", p.cfg.SystemctlBin, "reload-or-restart", p.phpServiceFor(o.PHPVersion)); err != nil {
+					rollback()
+					return fmt.Errorf("PHP-FPM (%s) failed to reload with the new pool, rolled back — check `systemctl status %s`: %w",
+						p.phpServiceFor(o.PHPVersion), p.phpServiceFor(o.PHPVersion), err)
 				}
+				poolReloaded = true
 			}
 		}
 	}
-	avail := filepath.Join(p.cfg.NginxAvailable, p.vhostName(domain))
-	enabled := filepath.Join(p.cfg.NginxEnabled, p.vhostName(domain))
 	// Preserve certbot SSL block: if current vhost has 443 and new one is
 	// plain, keep a backup so SSL can be re-issued/restored; warn via file.
 	if cur, err := os.ReadFile(avail); err == nil && strings.Contains(string(cur), "443") && !o.Suspended {
@@ -213,21 +244,23 @@ func (p *Provisioner) ApplySite(ctx context.Context, domain string, o SiteOpts) 
 	}
 	vhostContent := p.withFastcgiCacheInclude(domain, p.nginxVhostOpts(domain, o))
 	if err := writeFileAtomic(avail, []byte(vhostContent), 0o644); err != nil {
-		return err
+		rollback()
+		return fmt.Errorf("writing nginx vhost %s failed, rolled back: %w", avail, err)
 	}
 	if err := os.MkdirAll(p.cfg.NginxEnabled, 0o755); err != nil {
-		return err
+		rollback()
+		return fmt.Errorf("creating nginx enabled dir %s failed, rolled back: %w", p.cfg.NginxEnabled, err)
 	}
 	_ = os.Remove(enabled)
 	if err := os.Symlink(avail, enabled); err != nil {
 		if err2 := writeFileAtomic(enabled, []byte(vhostContent), 0o644); err2 != nil {
-			return err
+			rollback()
+			return fmt.Errorf("enabling nginx vhost %s failed, rolled back: %w", enabled, err2)
 		}
 	}
 	if err := p.reloadNginx(ctx); err != nil {
-		_ = os.Remove(enabled)
-		_ = os.Remove(avail)
-		return fmt.Errorf("nginx config test failed, vhost rolled back: %w", err)
+		rollback()
+		return fmt.Errorf("website provisioning failed and was rolled back (fix the cause, then retry): %w", err)
 	}
 	p.chownWeb(p.siteDir(domain))
 	return nil

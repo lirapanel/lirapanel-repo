@@ -31,7 +31,9 @@ import {
   type SearchResult, type SecurityScore, type ServerHealthScore,
   type Website, type WebsiteHealth,
 } from "./api";
-import { StockIcon } from "./stock-icons";
+import { NAV_ICON, SECTION_ICON, StockIcon, TILE_ICON } from "./stock-icons";
+import { TILE_SECTIONS } from "./pages-rc2";
+import { SUBMENUS, childrenFor } from "./pages-rc8";
 import { useI18n } from "./i18n";
 import {
   Badge, Modal, SkeletonRows, btnAccent, btnGhost, btnPrimary, card,
@@ -298,6 +300,106 @@ const demoSearchResults: SearchResult[] = [
 interface QuickAction {
   id: string; label: string; hint: string; icon: string;
   keywords: string; page?: string; run?: () => void; adminOnly?: boolean;
+  /** Shown when the palette opens with an empty query. */
+  quick?: boolean;
+}
+
+/* v1.2.3: the Ctrl+K index covers EVERY page/feature, not a short
+ * hand-picked list. It is built from the same sources the UI itself
+ * uses — dashboard feature tiles (105), sidebar submenus, top-level
+ * pages and the tabbed Platform & Security / API pages (incl.
+ * Versions & Updates) — so a new page added there is searchable
+ * automatically. Entries are role-filtered to the caller's sidebar. */
+const PALETTE_PARENTS: Record<PanelRole, string[] | null> = {
+  super_admin: null, // everything
+  reseller: ["overview", "users", "websites", "domains", "email", "dns",
+    "files", "databases", "ftp", "applications", "backups", "cron",
+    "support", "security", "settings"],
+  customer: ["overview", "websites", "domains", "dns", "email", "files",
+    "databases", "ftp", "applications", "backups", "cron", "support",
+    "security", "settings"],
+};
+const PARENT_LABEL: Record<string, string> = {
+  overview: "Dashboard", websites: "Websites", files: "File Manager",
+  databases: "Databases", domains: "Domains", email: "Email", dns: "DNS",
+  ftp: "FTP", applications: "Applications", docker: "Docker",
+  developer: "Developer", backups: "Backups", "cache-backups": "Cache & Backups",
+  cron: "Cron", servers: "Servers", monitoring: "Monitoring",
+  security: "Security", users: "Customers", resellers: "Resellers",
+  support: "Support", "plugins-remote": "Plugins & Remote",
+  api: "API & Branding", platform: "Platform",
+  "platform-v9": "Platform & Security", settings: "Settings",
+};
+
+function paletteIndex(role: PanelRole): QuickAction[] {
+  const allowed = PALETTE_PARENTS[role];
+  const out: QuickAction[] = [];
+  const seen = new Set<string>();
+  const push = (a: QuickAction) => {
+    if (!a.page) return;
+    const parent = a.page.split(/[:#]/)[0];
+    if (allowed && !allowed.includes(parent)) return;
+    const child = a.page.includes(":") ? a.page.split(":")[1].split("#")[0] : "";
+    if (child && SUBMENUS[parent]
+      && !childrenFor(parent, role).some((ch) => ch.id === child)) return;
+    const key = `${a.label.toLowerCase()}|${a.page}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(a);
+  };
+  // 1) Every dashboard feature tile, targeting its tab/section.
+  for (const section of TILE_SECTIONS) {
+    for (const tile of section.tiles) {
+      if (!tile.page) continue;
+      push({
+        id: `tile-${section.id}-${tile.label}`, label: tile.label,
+        hint: `${section.title} — ${tile.desc}`,
+        icon: TILE_ICON[`${section.id}:${tile.label}`] ?? SECTION_ICON[section.id] ?? "gear",
+        keywords: `${tile.keywords ?? ""} ${section.title}`, page: tile.page,
+      });
+    }
+  }
+  // 2) Every sidebar submenu page.
+  for (const parent of Object.keys(SUBMENUS)) {
+    for (const ch of childrenFor(parent, role)) {
+      push({
+        id: `nav-${parent}-${ch.id}`,
+        label: `${PARENT_LABEL[parent] ?? parent} › ${ch.label}`,
+        hint: ch.blurb, icon: NAV_ICON[parent] ?? "gear",
+        keywords: `${parent} ${ch.id.replace(/-/g, " ")}`,
+        page: `${parent}:${ch.id}`,
+      });
+    }
+  }
+  // 3) Top-level pages + tabbed pages not covered above.
+  const extra: [string, string, string, string][] = [
+    ["Dashboard", "All features, server health and recent jobs", "overview", "home overview health"],
+    ["Servers", "This VPS and registered remote servers", "servers", "vps remote agent"],
+    ["Cron Jobs", "Scheduled commands", "cron", "crontab schedule"],
+    ["Resellers", "Reseller accounts", "resellers", "reseller accounts"],
+    ["Platform & Security", "mTLS, store, signing, versions", "platform-v9", "platform security"],
+    ["Agent mTLS", "Agent certificates, CA rotation", "platform-v9#mtls", "mtls certificate"],
+    ["Store Backend", "JSON store or PostgreSQL status", "platform-v9#store", "postgres store database backend"],
+    ["SSO Verify", "Test SSO ID-token verification (JWKS)", "platform-v9#sso", "sso oidc jwks token verify"],
+    ["Plugin Signing", "Trusted publishers, sign manifests", "platform-v9#signing", "signing publisher"],
+    ["Versions & Updates", "Panel version, dependencies, update check", "platform-v9#versions", "version update upgrade panel version"],
+    ["Config Export / Import", "Encrypted panel config backup", "platform-v9#config", "export import migrate config"],
+    ["White-Label Branding", "Panel name, logo text, colours", "api#branding", "branding white label"],
+    ["API Tokens & CLI", "Scoped tokens for automation", "api#tokens", "api token cli"],
+    ["Sessions", "Active login sessions", "api#sessions", "sessions login devices"],
+    ["Email Tools", "Deliverability, logs, rate limits", "api#email", "email deliverability logs"],
+    ["Security Checks", "Integrity and malware checks", "api#security", "integrity malware modsecurity"],
+    ["Resource Usage", "Disk usage vs plan", "api#usage", "usage disk quota"],
+    ["Install Command", "Pick features, copy the install command", "platform:install-command", "install command builder features"],
+    ["Announcements", "Notices on customer dashboards", "settings:announcements", "announcement notice"],
+  ];
+  for (const [label, hint, page, keywords] of extra) {
+    push({
+      id: `page-${page}`, label, hint,
+      icon: NAV_ICON[page.split(/[:#]/)[0]] ?? "gear", keywords, page,
+    });
+  }
+  return out;
 }
 
 const SEARCH_TYPE_ICON: Record<string, string> = {
@@ -347,14 +449,37 @@ export function CommandPalette({ open, onClose, demo, go, role = "super_admin", 
       id: "shortcuts", label: "Keyboard shortcuts", hint: "Press ? anywhere", icon: "keyboard",
       keywords: "keyboard shortcuts help keys", run: onShowShortcuts,
     } as QuickAction] : []),
-  ].filter((a) => !a.adminOnly || role === "super_admin"),
+  ].filter((a) => !a.adminOnly || role === "super_admin")
+    .map((a) => ({ ...a, quick: true })),
   [role, dark, onToggleTheme, onShowShortcuts]);
 
+  const allActions = useMemo<QuickAction[]>(() => {
+    const merged = [...actions];
+    const keys = new Set(actions.map((a) => `${a.label.toLowerCase()}|${a.page ?? ""}`));
+    for (const entry of paletteIndex(role)) {
+      const key = `${entry.label.toLowerCase()}|${entry.page ?? ""}`;
+      if (!keys.has(key)) { keys.add(key); merged.push(entry); }
+    }
+    return merged;
+  }, [actions, role]);
+
   const q = query.trim().toLowerCase();
-  const shownActions = useMemo(
-    () => (q ? actions.filter((a) => `${a.label} ${a.hint} ${a.keywords}`.toLowerCase().includes(q)) : actions),
-    [actions, q],
-  );
+  const shownActions = useMemo(() => {
+    if (!q) return allActions.filter((a) => a.quick);
+    const terms = q.split(/\s+/).filter(Boolean);
+    const scored = allActions
+      .map((a) => {
+        const hay = `${a.label} ${a.hint} ${a.keywords}`.toLowerCase();
+        if (!terms.every((term) => hay.includes(term))) return null;
+        const label = a.label.toLowerCase();
+        const score = label.startsWith(q) ? 0 : label.includes(q) ? 1
+          : terms.every((term) => label.includes(term)) ? 2 : 3;
+        return { a, score };
+      })
+      .filter((x): x is { a: QuickAction; score: number } => x !== null)
+      .sort((x, y) => x.score - y.score || x.a.label.localeCompare(y.a.label));
+    return scored.slice(0, 60).map((x) => x.a);
+  }, [allActions, q]);
 
   type Row =
     | { kind: "action"; action: QuickAction }
