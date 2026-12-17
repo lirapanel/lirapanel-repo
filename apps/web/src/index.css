@@ -1,0 +1,371 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-ink: #101828;
+  --color-pine-950: #0b1424;
+  --color-pine-900: #0e3a34;
+  --color-pine-800: #0e4a43;
+  --color-pine-700: #11665a;
+  --color-pine-600: #14806f;
+  --color-mint-500: #14b8a6;
+  --color-mint-400: #2dd4bf;
+  --color-sand-50: #f4f6fa;
+  --color-sand-100: #eef1f6;
+  --color-sand-200: #e2e8f2;
+  --color-amber-brand: #d97706;
+}
+
+/*
+ * Theme rule (strict): light/day is the DEFAULT on every page — dashboard,
+ * Service Monitor and Docker Compose stacks included. Dark applies to ALL
+ * pages only when the user/admin explicitly selects it (the toggle adds
+ * `.dark` to <html> and persists that choice; see theme.ts / index.html).
+ * No page forces dark and there is no mixed theme: every dark style below
+ * is scoped under `.dark`, which exists only after a user selection.
+ */
+html { font-family: var(--font-sans); }
+body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+::selection { background: rgba(20, 184, 166, .28); }
+
+/* Real stock icons (one self-hosted sprite, rc17) — no circle/badge. */
+.stock-icon { filter: drop-shadow(0 3px 4px rgba(16, 24, 40, .22)); }
+.dark .stock-icon { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .45)); }
+
+/* Thin, unobtrusive scrollbars */
+.nice-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+.nice-scroll::-webkit-scrollbar-thumb { background: rgba(120, 140, 170, .35); border-radius: 99px; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: rgba(120, 140, 170, .35); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .35s ease both; }
+
+/* Modern tables everywhere (both themes) */
+table tbody tr { transition: background-color .12s ease; }
+table tbody tr:hover { background: rgba(20, 184, 166, .05); }
+.dark table tbody tr:hover { background: rgba(45, 212, 191, .06); }
+
+/* Inputs/selects/textareas: one modern focus treatment in both themes */
+input, select, textarea { transition: box-shadow .15s ease, border-color .15s ease, background-color .15s ease; }
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: none; box-shadow: 0 0 0 3px rgba(20, 184, 166, .28);
+}
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+button:focus-visible, a:focus-visible { outline: 2px solid rgba(20, 184, 166, .65); outline-offset: 2px; }
+
+/* ------------------------------------------------------------------ */
+/* Service Monitor + Docker Compose stacks ("screenshot pages").       */
+/* Light/day by default (clean modern light); the dark values apply    */
+/* ONLY under `.dark` — i.e. after the user selects Dark — and then    */
+/* match the project owner's screenshots: near-black page, dashed-border cards,   */
+/* big numbers, traffic area chart, response donut, runtime cards,     */
+/* stacks table + container cards.                                     */
+/* ------------------------------------------------------------------ */
+.darkpage {
+  --dp-bg: #ffffff; --dp-ink: #101828; --dp-muted: #66758c;
+  --dp-line: #e2e8f2; --dp-card: #f8fafc;
+  background: var(--dp-bg); color: var(--dp-ink);
+  border: 1px solid var(--dp-line); border-radius: 18px; padding: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 12px 32px -18px rgba(16, 24, 40, .18);
+}
+.dark .darkpage {
+  --dp-bg: #0a0a12; --dp-ink: #e8eaf2; --dp-muted: #9aa1b8;
+  --dp-line: #2b2b42; --dp-card: #141422;
+  box-shadow: none;
+}
+.darkpage .dp-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.darkpage .srv { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 13px; color: var(--dp-muted); }
+.darkpage .srv b { color: var(--dp-ink); font-size: 15px; }
+.online-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; margin: 0 5px 0 2px; box-shadow: 0 0 0 3px rgba(34, 197, 94, .18); }
+.offline-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; margin: 0 5px 0 2px; box-shadow: 0 0 0 3px rgba(239, 68, 68, .18); }
+.darkpage select, .darkpage input[type="search"] {
+  background: var(--dp-card); color: var(--dp-ink); border: 1px solid var(--dp-line);
+  border-radius: 9px; min-height: 38px; padding: 0 10px; font-weight: 600; font-size: 13px;
+}
+.dp-refresh { background: #6d28d9; border: 1px solid #6d28d9; color: #fff; border-radius: 9px; padding: 0 16px; min-height: 38px; font-weight: 800; font-size: 13px; transition: filter .15s; }
+.dp-refresh:hover:not(:disabled) { filter: brightness(1.12); }
+.dp-ghost { background: var(--dp-card); border: 1px solid var(--dp-line); color: var(--dp-ink); border-radius: 9px; padding: 0 14px; min-height: 38px; font-weight: 700; font-size: 13px; transition: border-color .15s, background .15s; }
+.dp-ghost:hover:not(:disabled) { border-color: var(--dp-muted); }
+.dp-primary { background: #0b1424; border: 1px solid #0b1424; color: #fff; border-radius: 9px; padding: 0 14px; min-height: 38px; font-weight: 800; font-size: 13px; }
+.dark .dp-primary { background: #e8eaf2; border-color: #e8eaf2; color: #111; }
+
+/* Monitor cards: dashed coloured borders, big numbers */
+.mon-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.mon-card { border: 1.5px dashed; border-radius: 14px; padding: 16px; background: var(--dp-card); }
+.mon-card small { font-size: 11px; font-weight: 800; letter-spacing: .09em; color: var(--dp-muted); text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mon-card strong { display: block; font-size: 36px; letter-spacing: -.03em; margin: 10px 0 8px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.mon-card strong span { font-size: 16px; }
+.mon-bar { height: 5px; border-radius: 99px; background: var(--dp-line); overflow: hidden; margin-bottom: 10px; }
+.mon-bar i { display: block; height: 100%; border-radius: 99px; transition: width .4s ease; }
+.mon-card p { margin: 0; color: var(--dp-muted); font-size: 12.5px; font-family: ui-monospace, "JetBrains Mono", monospace; line-height: 1.5; }
+.mon-grid { display: grid; grid-template-columns: 1.9fr 1fr; gap: 14px; margin-top: 14px; }
+.mon-panel { border: 1.5px dashed var(--dp-line); border-radius: 14px; padding: 18px; background: var(--dp-card); color: var(--dp-ink); }
+.mon-panel h3 { margin: 0; font-size: 16px; letter-spacing: -.01em; }
+.mon-panel .sub { color: var(--dp-muted); font-size: 12.5px; margin: 3px 0 14px; }
+.legend-d { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; font-weight: 700; color: var(--dp-ink); }
+.legend-d i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+.donut-wrap { display: grid; place-items: center; padding: 6px 0 14px; }
+.donut-legend { display: grid; gap: 9px; font-size: 13px; list-style: none; margin: 0; padding: 0; }
+.donut-legend li { display: flex; align-items: center; gap: 9px; color: var(--dp-ink); }
+.donut-legend i { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 9px; }
+.donut-legend b { margin-left: auto; color: var(--dp-ink); font-family: ui-monospace, monospace; font-size: 12.5px; font-weight: 600; }
+.runtime-title { font-size: 19px; margin: 22px 0 14px; display: flex; gap: 9px; align-items: center; letter-spacing: -.01em; }
+.runtime-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.rt-card { border: 1.5px dashed; border-radius: 14px; padding: 16px; background: var(--dp-card); }
+.rt-top { display: flex; align-items: center; gap: 11px; margin-bottom: 14px; }
+.rt-top b { display: block; font-size: 15px; }
+.rt-top small { color: var(--dp-muted); font-family: ui-monospace, monospace; font-size: 11.5px; }
+.rt-active { margin-left: auto; color: #16a34a; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.dark .rt-active { color: #4ade80; }
+.rt-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; }
+.rt-stats div { background: var(--dp-bg); border: 1px solid var(--dp-line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.rt-stats small { color: var(--dp-muted); font-size: 11.5px; display: block; margin-bottom: 3px; }
+.rt-stats b { font-size: 14px; font-family: ui-monospace, monospace; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+
+/* Compose stacks: meta row, tools, stacks table, container cards */
+.cmp-meta { display: flex; gap: 16px; flex-wrap: wrap; color: var(--dp-muted); font-size: 12.5px; font-family: ui-monospace, monospace; border-bottom: 1px solid var(--dp-line); padding-bottom: 14px; margin-bottom: 16px; }
+.cmp-meta b { color: var(--dp-ink); }
+.cmp-live { color: #16a34a; font-weight: 800; }
+.dark .cmp-live { color: #4ade80; }
+.cmp-tools { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+.cmp-tools h3 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+.cmp-count { background: var(--dp-card); border: 1px solid var(--dp-line); border-radius: 7px; padding: 2px 8px; font-size: 12px; font-weight: 800; }
+.cmp-head, .cmp-row { display: grid; grid-template-columns: 1.5fr 1fr .9fr .8fr .7fr .9fr 1fr .9fr .8fr .8fr auto; gap: 10px; align-items: center; padding: 10px 14px; font-size: 12.5px; }
+.cmp-head { color: var(--dp-muted); font-weight: 700; border-bottom: 1px solid var(--dp-line); }
+.cmp-stack { border-bottom: 1px solid var(--dp-line); }
+.cmp-row { background: var(--dp-card); color: var(--dp-muted); font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.cmp-row .nm { color: var(--dp-ink); font-weight: 700; font-family: var(--font-sans); font-size: 13.5px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.run-badge { background: #dcfce7; color: #15803d; border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+.dark .run-badge { background: #14532d; color: #4ade80; }
+.stop-badge { background: #fee2e2; color: #b91c1c; border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+.dark .stop-badge { background: #450a0a; color: #f87171; }
+.ext-badge { background: var(--dp-bg); border: 1px solid var(--dp-line); color: var(--dp-ink); border-radius: 6px; padding: 3px 8px; font-size: 11.5px; white-space: nowrap; }
+.cmp-containers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px 14px 16px; }
+.ct-card { border: 1px solid var(--dp-line); border-radius: 12px; padding: 14px; background: var(--dp-card); min-width: 0; }
+.ct-top { display: flex; align-items: center; gap: 8px; }
+.ct-top b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-top .run-badge, .ct-top .stop-badge { margin-left: auto; }
+.ct-card .img { color: var(--dp-muted); font-size: 12px; font-family: ui-monospace, monospace; margin: 5px 0 2px; word-break: break-all; }
+.ct-card .up { color: var(--dp-muted); font-size: 12px; margin-bottom: 10px; }
+.ct-metrics > span { min-width: 0; }
+.ct-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; font-size: 11px; color: var(--dp-muted); margin-top: 8px; }
+.ct-metrics b { display: block; color: var(--dp-ink); font-family: ui-monospace, monospace; font-size: 11.5px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 5px; }
+.ct-bars i { height: 4px; border-radius: 99px; background: var(--dp-line); display: block; overflow: hidden; }
+.ct-bars i em { display: block; height: 100%; border-radius: 99px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.chip-p { background: #dbeafe; color: #1d4ed8; border-radius: 6px; padding: 3px 8px; font-size: 11.5px; font-family: ui-monospace, monospace; font-weight: 700; }
+.dark .chip-p { background: #1e3a5f; color: #93c5fd; }
+.chip-ip { background: #ede9fe; color: #6d28d9; border-radius: 6px; padding: 3px 8px; font-size: 11.5px; font-family: ui-monospace, monospace; font-weight: 700; word-break: break-all; }
+.dark .chip-ip { background: #3b0764; color: #d8b4fe; }
+.ct-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.ct-actions button { background: var(--dp-bg); border: 1px solid var(--dp-line); color: var(--dp-muted); border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 700; transition: color .15s, border-color .15s; }
+.ct-actions button:hover:not(:disabled) { color: var(--dp-ink); border-color: var(--dp-muted); }
+.ct-actions button.danger:hover:not(:disabled) { color: #dc2626; border-color: #dc2626; }
+
+@media (max-width: 1100px) {
+  .mon-cards, .runtime-grid { grid-template-columns: repeat(2, 1fr); }
+  .cmp-containers { grid-template-columns: repeat(2, 1fr); }
+  .cmp-head, .cmp-row { grid-template-columns: 1.5fr 1fr .8fr .7fr .9fr auto; }
+  .cmp-head .hide-m, .cmp-row .hide-m { display: none; }
+}
+@media (max-width: 760px) {
+  .darkpage { padding: 14px; }
+  .mon-grid { grid-template-columns: 1fr; }
+  .cmp-containers { grid-template-columns: 1fr; }
+  .cmp-head { display: none; }
+  .cmp-row { grid-template-columns: 1fr auto auto; row-gap: 6px; }
+}
+@media (max-width: 520px) {
+  .mon-cards, .runtime-grid { grid-template-columns: 1fr; }
+}
+
+/* ------------------------------------------------------------------ */
+/* rc3 redesign: shared polish for EVERY inner page. Light/day is the */
+/* default on all pages incl. sidebar; dark only under `.dark` after  */
+/* the user selects it — then everything goes dark together.          */
+/* ------------------------------------------------------------------ */
+html { background: #f4f6fa; }
+html.dark { background: #0d1626; }
+body { background: inherit; }
+
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+.toast-in { animation: toast-in .22s ease both; }
+@keyframes modal-in { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+.modal-in { animation: modal-in .2s ease both; }
+
+/* Inner pages (pages-v3..v9 + App pages): one rich, consistent look
+   without rewriting every page — cards lift slightly, section titles
+   read as headings, tables get sticky headers + zebra-free hover,
+   form controls share one height/radius, empty text is centred. */
+main section, main article { scroll-margin-top: 84px; }
+main h2 { letter-spacing: -.01em; }
+main table { border-collapse: separate; border-spacing: 0; }
+main thead th { position: sticky; top: 0; z-index: 1; }
+main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+main select, main textarea { border-radius: 10px; }
+main select { cursor: pointer; }
+main button { transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, transform .1s ease; }
+main button:active:not(:disabled) { transform: translateY(1px); }
+main a { transition: color .15s ease; }
+main code { font-size: .92em; }
+main pre { border-radius: 12px; }
+
+/* Sidebar nav + dashboard tiles: crisp focus rings in both themes */
+aside button:focus-visible, main button:focus-visible {
+  outline: 2px solid rgba(20, 184, 166, .7); outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .toast-in, .modal-in { animation: none; }
+  * { transition-duration: .01ms !important; }
+}
+
+/* ------------------------------------------------------------------ */
+/* rc4 style pass: every menu page more stylish, gradient-free.       */
+/* Light/day default everywhere; dark only after user selects it.     */
+/* ------------------------------------------------------------------ */
+/* Tables: zebra rows, stronger hover, roomier cells, mono numbers */
+main tbody tr:nth-child(even) { background: rgba(244, 246, 250, .65); }
+.dark main tbody tr:nth-child(even) { background: rgba(255, 255, 255, .025); }
+main tbody tr:hover { background: rgba(20, 184, 166, .08); box-shadow: inset 3px 0 0 #14806f; }
+.dark main tbody tr:hover { background: rgba(45, 212, 191, .08); box-shadow: inset 3px 0 0 #2dd4bf; }
+main td, main th { vertical-align: middle; }
+main td { font-variant-numeric: tabular-nums; }
+/* Section headings inside cards read as real headings */
+main section > h3, main article > h3 { letter-spacing: -.01em; }
+/* Inline code / commands as chips */
+main code { background: rgba(20, 184, 166, .1); border-radius: 6px; padding: 1px 5px; font-weight: 600; }
+.dark main code { background: rgba(45, 212, 191, .12); }
+main pre code { background: transparent; padding: 0; font-weight: 400; }
+/* Form controls: consistent height, hover ring */
+main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):hover,
+main select:hover, main textarea:hover { box-shadow: 0 0 0 1px rgba(20, 184, 166, .35); }
+main input[type="checkbox"], main input[type="radio"] { accent-color: #14806f; width: 16px; height: 16px; cursor: pointer; }
+/* Progress / meter bars rounded + animated */
+main progress { appearance: none; height: 8px; border-radius: 99px; overflow: hidden; }
+main progress::-webkit-progress-bar { background: #e2e8f2; border-radius: 99px; }
+main progress::-webkit-progress-value { background: #14806f; border-radius: 99px; transition: width .4s ease; }
+.dark main progress::-webkit-progress-bar { background: rgba(255,255,255,.12); }
+.dark main progress::-webkit-progress-value { background: #2dd4bf; }
+/* Details/summary accordions */
+main details { border-radius: 12px; }
+main summary { cursor: pointer; font-weight: 700; }
+main summary:hover { color: #11665a; }
+.dark main summary:hover { color: #2dd4bf; }
+/* Links inside content */
+main a:not([class]) { color: #11665a; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.dark main a:not([class]) { color: #2dd4bf; }
+
+/* rc7 code editor syntax colours + deep modern polish */
+.fm-code { color: #1e293b; }
+.dark .fm-code { color: #dbe4f5; }
+.fm-code .tok-com { color: #94a3b8; font-style: italic; }
+.fm-code .tok-str { color: #15803d; }
+.dark .fm-code .tok-str { color: #86efac; }
+.fm-code .tok-kw { color: #7c3aed; font-weight: 700; }
+.dark .fm-code .tok-kw { color: #c4b5fd; }
+.fm-code .tok-tag { color: #0369a1; }
+.dark .fm-code .tok-tag { color: #7dd3fc; }
+.fm-code .tok-num { color: #b45309; }
+.dark .fm-code .tok-num { color: #fbbf24; }
+.fm-code .tok-var { color: #0f766e; }
+.dark .fm-code .tok-var { color: #5eead4; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+.toast-in { animation: toast-in .22s ease both; }
+@keyframes modal-in { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+.modal-in { animation: modal-in .2s ease both; }
+.skeleton { position: relative; overflow: hidden; background: rgba(100,116,139,.14); border-radius: 10px; }
+.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); animation: shimmer 1.4s infinite; }
+.dark .skeleton::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,.08), transparent); }
+@keyframes shimmer { to { transform: translateX(100%); } }
+
+/* rc8 sidebar dropdown submenus + live job progress (both themes;
+   dark only after the user selects it — see theme rule above). */
+@keyframes submenu-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.submenu-in { animation: submenu-in .18s ease both; }
+.submenu-chevron { display: inline-block; transition: transform .18s ease; }
+@keyframes job-stripes { from { background-position: 0 0; } to { background-position: 28px 0; } }
+.job-progress {
+  background-image: linear-gradient(45deg, rgba(255,255,255,.28) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.28) 50%, rgba(255,255,255,.28) 75%, transparent 75%);
+  background-size: 28px 28px;
+  animation: job-stripes .7s linear infinite;
+}
+.job-log { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  .submenu-in, .job-progress { animation: none; }
+  .submenu-chevron { transition: none; }
+}
+
+/* ------------------------------------------------------------------ */
+/* rc14 polish: command palette, notifications, score cards.          */
+/* Light/day default everywhere; dark only after user selects it.     */
+/* ------------------------------------------------------------------ */
+/* Strong, consistent keyboard focus ring on every interactive element */
+:focus-visible {
+  outline: 2px solid rgba(20, 184, 166, .75);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: none; /* inputs keep their soft ring treatment above */
+}
+[role="option"] button:focus-visible { outline-offset: -2px; }
+
+/* Keyboard key caps (Ctrl+K, ?, Esc…) */
+.kbd {
+  display: inline-block; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid rgba(100, 116, 139, .35); border-bottom-width: 2px;
+  background: #f4f6fa; color: #475569;
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 11px; font-weight: 700; line-height: 1.5; white-space: nowrap;
+}
+.dark .kbd { background: rgba(255,255,255,.07); color: #cbd5e1; border-color: rgba(255,255,255,.22); }
+
+/* Palette + dropdown entrances, score ring sweep */
+@keyframes palette-in { from { opacity: 0; transform: translateY(-8px) scale(.99); } to { opacity: 1; transform: none; } }
+.palette-in { animation: palette-in .18s ease both; }
+@keyframes dropdown-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.dropdown-in { animation: dropdown-in .16s ease both; transform-origin: top right; }
+.score-ring-arc { transition: stroke-dashoffset .6s ease; }
+
+/* Skeleton shimmer (extends rc7 .skeleton): block + line variants */
+.skeleton-block { min-height: 84px; }
+.skeleton-line { height: 14px; }
+.skeleton-circle { border-radius: 999px; }
+
+/* Reduced motion: no shimmer, entrances, ring sweep or smooth scroll */
+@media (prefers-reduced-motion: reduce) {
+  .palette-in, .dropdown-in, .skeleton::after { animation: none; }
+  .score-ring-arc { transition: none; }
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+/* Print: content only — no sidebar/header/footer/buttons/overlays.
+   Audit export is a server document; this covers
+   printing any panel page (dashboard, reports) cleanly. */
+@media print {
+  aside, header, footer, .no-print,
+  [role="dialog"], [role="menu"] { display: none !important; }
+  html, body, .dark { background: #fff !important; color: #101828 !important; }
+  main { max-width: none !important; padding: 0 !important; }
+  main section, main article {
+    box-shadow: none !important; break-inside: avoid;
+    border: 1px solid #e2e8f2;
+  }
+  main button, main input, main select, main textarea { display: none !important; }
+  a { color: #101828 !important; text-decoration: none !important; }
+  table { width: 100%; }
+  thead th { position: static !important; }
+}

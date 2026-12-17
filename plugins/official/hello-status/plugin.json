@@ -1,0 +1,11 @@
+{
+  "checksum": "27db869e379d1147e78b63ae5432e1011c5683984a5a4094607fadf5d0ebe28e",
+  "description": "Official sample plugin: shows a small panel status summary widget (servers online, websites, panel version).",
+  "name": "Hello Status",
+  "permissions": [
+    "read:status"
+  ],
+  "signature": "",
+  "slug": "hello-status",
+  "version": "1.0.0"
+}

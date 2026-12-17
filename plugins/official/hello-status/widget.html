@@ -1,0 +1,30 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Hello Status: official LiraPanel sample plugin widget.
+     Static fragment only: no external resources, no scripts. The panel
+     fills the data fields from GET /api/v1/plugin-api/status when the
+     widget is rendered (frontend wiring lands with the plugin UI). -->
+<section class="lira-plugin lira-plugin-hello-status" aria-label="Hello Status">
+  <style>
+    .lira-plugin-hello-status {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      border: 1px solid #d8dce6; border-radius: 12px;
+      padding: 16px 20px; max-width: 420px; background: #ffffff; color: #1c2333;
+    }
+    .lira-plugin-hello-status h3 { margin: 0 0 4px; font-size: 16px; }
+    .lira-plugin-hello-status p { margin: 0 0 12px; color: #5a6478; font-size: 13px; }
+    .lira-plugin-hello-status dl {
+      display: grid; grid-template-columns: auto auto; gap: 4px 16px;
+      margin: 0; font-size: 14px;
+    }
+    .lira-plugin-hello-status dt { color: #5a6478; }
+    .lira-plugin-hello-status dd { margin: 0; font-weight: 600; text-align: right; }
+  </style>
+  <h3>Hello Status</h3>
+  <p>Panel summary from the official sample plugin (read:status).</p>
+  <dl>
+    <dt>Panel</dt><dd data-lira-field="app_name">LiraPanel</dd>
+    <dt>Version</dt><dd data-lira-field="version">—</dd>
+    <dt>Servers online</dt><dd data-lira-field="servers_online">—</dd>
+    <dt>Websites</dt><dd data-lira-field="websites_total">—</dd>
+  </dl>
+</section>

@@ -1,0 +1,42 @@
+# Build artifacts & binaries (distribute via GitHub Releases, not git)
+*.zip
+*.tar.gz
+*.tgz
+/dist/
+/build/
+/bin/
+apps/web/dist/
+*.exe
+*.dmg
+*.tsbuildinfo
+
+# Dependencies
+node_modules/
+vendor/
+
+# Local config, state & secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+config.local.*
+state.json
+**/state.json
+data/admin.json
+data/messages.json
+data/site.json
+
+# Logs & runtime
+*.log
+/tmp/
+.cache/
+__pycache__/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

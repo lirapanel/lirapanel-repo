@@ -1,0 +1,1100 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+openapi: 3.1.0
+info:
+  title: LiraPanel API
+  version: 1.0.0-rc5
+  description: >
+    LiraPanel control-plane API (v1.0.0-rc5 release candidate for VPS testing; not production). rc3 adds file-manager operations (POST /api/v1/websites/{id}/files/rename|move|copy|zip|unzip|chmod|create; sandboxed, never overwrite, chmod octal 000-777) and a frontend redesign. rc2 renamed VeloPanel to LiraPanel (final name; VELO_* env and vpat_ tokens still work), adds security hardening (SSRF guard, CORS default-deny), Docker Compose stacks (/api/v1/docker/stacks, from-git, start/stop/restart/remove; containers carry compose labels/stats/IPs) and Service Monitor metrics (network_in_mbps/network_out_mbps, disk_io_mbps, requests_2xx..5xx, runtimes). rc1 added PRD coverage audit, acceptance test script, SSO callback JWKS, queue workers, Ruby/Go/Bun presets, MediaWiki/OpenCart recipes. v0.9.0 added enforced mTLS agent listener (separate :8443, client cert + CN match), PostgreSQL JSONB state store, SSO JWKS id-token verification, plugin publisher signing, rate limits (429) + security headers/CSP, versions/update-check and encrypted config export/import. No live PostgreSQL/mTLS-VPS proof yet.
+    Bearer-token auth, RBAC (super_admin/reseller/customer + custom roles),
+    tenant isolation by organization_id. Secrets (AI/cloud/SSO keys) are
+    stored encrypted and never returned.
+    Long operations return a job object. Errors use
+    {error:{code,message,request_id}}.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      summary: Service health
+      security: []
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/auth/login:
+    post:
+      summary: Log in (email + password) → bearer token
+      security: []
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/auth/logout:
+    post:
+      summary: Log out
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/auth/me:
+    get:
+      summary: Current user
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/organizations:
+    get:
+      summary: List organizations (tenant-scoped)
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    post:
+      summary: Create organization (super_admin)
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/organizations/{id}:
+    get:
+      summary: Get organization
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    patch:
+      summary: Update organization
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/servers:
+    get:
+      summary: List servers (tenant-scoped, paginated)
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    post:
+      summary: Create server → record + job
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/servers/{id}:
+    delete:
+      summary: Delete server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    get:
+      summary: Get server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    patch:
+      summary: Update server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/websites:
+    get:
+      summary: List websites (tenant-scoped, paginated)
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    post:
+      summary: Create website → record + job
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/websites/{id}:
+    delete:
+      summary: Delete website
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    get:
+      summary: Get website
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    patch:
+      summary: Update website
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/websites/{id}/files/rename:
+    post:
+      summary: "Rename file/folder in website docroot (rc3)"
+      description: "JSON body {path, new_name}. Sandboxed to docroot; docroot itself refused; existing destination is 409."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+        '409': {description: Destination already exists (never overwritten)}
+        '413': {description: Too many entries or too large}
+  /api/v1/websites/{id}/files/move:
+    post:
+      summary: "Move file/folder to another folder (rc3)"
+      description: "JSON body {path, dest_dir} (dest_dir '' = docroot). Cannot move a folder into itself; existing destination is 409."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+        '409': {description: Destination already exists (never overwritten)}
+        '413': {description: Too many entries or too large}
+  /api/v1/websites/{id}/files/copy:
+    post:
+      summary: "Copy file/folder tree (rc3)"
+      description: "JSON body {path, dest_dir}. Symlinks inside the tree reject the copy; entry/size caps; existing destination is 409."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '201': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+        '409': {description: Destination already exists (never overwritten)}
+        '413': {description: Too many entries or too large}
+  /api/v1/websites/{id}/files/zip:
+    post:
+      summary: "Zip selected paths into an archive (rc3)"
+      description: "JSON body {paths[], name} (name defaults archive.zip, .zip appended). Symlinks refused; archive never overwrites."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '201': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+        '409': {description: Destination already exists (never overwritten)}
+        '413': {description: Too many entries or too large}
+  /api/v1/websites/{id}/files/unzip:
+    post:
+      summary: "Extract a zip archive (rc3)"
+      description: "JSON body {path, dest_dir?} (default: beside the zip). Zip-slip/symlink entries and existing-file conflicts rejected before writing."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+        '409': {description: Destination already exists (never overwritten)}
+        '413': {description: Too many entries or too large}
+  /api/v1/websites/{id}/files/chmod:
+    post:
+      summary: "Change file/folder permissions (rc3)"
+      description: "JSON body {path, mode} with mode octal 000-777 (string or number); setuid/setgid/sticky impossible; symlinks refused."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+        '409': {description: Destination already exists (never overwritten)}
+        '413': {description: Too many entries or too large}
+  /api/v1/websites/{id}/files/create:
+    post:
+      summary: "Create a new file (rc3)"
+      description: "JSON body {path, content}. Parent folder must exist; existing file is 409 (never overwrites)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '201': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+        '409': {description: Destination already exists (never overwritten)}
+        '413': {description: Too many entries or too large}
+  /api/v1/domains:
+    get:
+      summary: List domains (tenant-scoped, paginated)
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    post:
+      summary: Create domain → record + job
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/domains/{id}:
+    delete:
+      summary: Delete domain
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/databases:
+    get:
+      summary: List databases (tenant-scoped, paginated)
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    post:
+      summary: Create database → record + job
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/databases/{id}:
+    delete:
+      summary: Delete database
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/mailboxes:
+    get:
+      summary: List mailboxes (tenant-scoped, paginated)
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    post:
+      summary: Create mailboxe → record + job
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/mailboxes/{id}:
+    delete:
+      summary: Delete mailboxe
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/dns/zones:
+    get:
+      summary: List dns zones (tenant-scoped, paginated)
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    post:
+      summary: Create dns zone → record + job
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/dns/zones/{id}:
+    delete:
+      summary: Delete dns zone
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/dns/records:
+    get:
+      summary: List dns records (tenant-scoped, paginated)
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    post:
+      summary: Create dns record → record + job
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/dns/records/{id}:
+    delete:
+      summary: Delete dns record
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/ssl:
+    get:
+      summary: List ssl certificates (tenant-scoped, paginated)
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    post:
+      summary: Create ssl certificate → record + job
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/ssl/{id}:
+    delete:
+      summary: Delete ssl certificate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/backups:
+    get:
+      summary: List backups (tenant-scoped, paginated)
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    post:
+      summary: Create backup → record + job
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/backups/{id}:
+    delete:
+      summary: Delete backup
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/containers:
+    get:
+      summary: List containers (tenant-scoped, paginated)
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+    post:
+      summary: Create container → record + job
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/containers/{id}:
+    delete:
+      summary: Delete container
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/servers/{id}/metrics:
+    get:
+      summary: Last reported server metrics
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/servers/{id}/services:
+    get:
+      summary: Server service states
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/servers/{id}/reboot:
+    post:
+      summary: Queue server reboot job (super_admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/servers/{id}/maintenance:
+    post:
+      summary: Queue maintenance job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/websites/{id}/suspend:
+    post:
+      summary: Suspend website
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/websites/{id}/activate:
+    post:
+      summary: Activate website
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/jobs:
+    get:
+      summary: List jobs
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/jobs/{id}:
+    get:
+      summary: Get job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/jobs/{id}/cancel:
+    post:
+      summary: Cancel queued/running job
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/jobs/{id}/logs:
+    get:
+      summary: Job logs
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/monitoring/overview:
+    get:
+      summary: Fleet overview aggregates
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/mail/status:
+    get: {summary: "Postfix/Dovecot/OpenDKIM/webmail status", responses: {'200': {description: OK}}}
+  /api/v1/mail/domains:
+    get: {summary: "List mail domains", responses: {'200': {description: OK}}}
+    post: {summary: "Create mail domain + DKIM key", responses: {'201': {description: Created}}}
+  /api/v1/mail/domains/{id}:
+    delete: {summary: "Delete mail domain (no mailboxes)", responses: {'200': {description: OK}}}
+  /api/v1/mail/domains/{id}/dkim/regenerate:
+    post: {summary: "Regenerate DKIM key", responses: {'200': {description: OK}}}
+  /api/v1/mail/dns-records:
+    get: {summary: "Suggested MX/SPF/DKIM/DMARC records (?domain=)", responses: {'200': {description: OK}}}
+  /api/v1/mail/queue:
+    get: {summary: "Postfix mail queue (admin/reseller)", responses: {'200': {description: OK}}}
+  /api/v1/mailboxes:
+    get: {summary: "List mailboxes", responses: {'200': {description: OK}}}
+    post: {summary: "Create mailbox (quota_mb, password hashed)", responses: {'201': {description: Created}}}
+  /api/v1/mailboxes/{id}:
+    patch: {summary: "Update quota/password/autoresponder", responses: {'200': {description: OK}}}
+    delete: {summary: "Delete mailbox login", responses: {'200': {description: OK}}}
+  /api/v1/mail/aliases:
+    get: {summary: "List aliases/forwarders/catch-alls", responses: {'200': {description: OK}}}
+    post: {summary: "Create alias/forwarder/catch_all", responses: {'201': {description: Created}}}
+  /api/v1/mail/aliases/{id}:
+    delete: {summary: "Delete alias", responses: {'200': {description: OK}}}
+  /api/v1/dns/zones:
+    get: {summary: "List DNS zones", responses: {'200': {description: OK}}}
+    post: {summary: "Create DNS zone", responses: {'201': {description: Created}}}
+  /api/v1/dns/zones/{id}:
+    delete: {summary: "Delete zone + records", responses: {'200': {description: OK}}}
+  /api/v1/dns/zones/{id}/records:
+    get: {summary: "List zone records", responses: {'200': {description: OK}}}
+    post: {summary: "Add record (A AAAA CNAME MX TXT NS SRV CAA)", responses: {'201': {description: Created}}}
+  /api/v1/dns/zones/{id}/export:
+    get: {summary: "Export BIND zone file", responses: {'200': {description: OK}}}
+  /api/v1/dns/zones/{id}/template:
+    post: {summary: "Apply web/mail/full template", responses: {'200': {description: OK}}}
+  /api/v1/dns/records/{id}:
+    patch: {summary: "Update record", responses: {'200': {description: OK}}}
+    delete: {summary: "Delete record", responses: {'200': {description: OK}}}
+  /api/v1/dns/propagation:
+    get: {summary: "Live resolver lookup (?domain=&type=)", responses: {'200': {description: OK}}}
+  /api/v1/ftp/accounts:
+    get: {summary: "List FTP accounts", responses: {'200': {description: OK}}}
+    post: {summary: "Create chrooted FTP account for a website", responses: {'201': {description: Created}}}
+  /api/v1/ftp/accounts/{id}:
+    patch: {summary: "Change FTP password", responses: {'200': {description: OK}}}
+    delete: {summary: "Delete FTP login (files kept)", responses: {'200': {description: OK}}}
+  /api/v1/security/fail2ban:
+    get: {summary: "Fail2ban jails/banned counts", responses: {'200': {description: OK}}}
+  /api/v1/security/firewall/rules:
+    get: {summary: "List ufw rules", responses: {'200': {description: OK}}}
+    post: {summary: "Add ufw rule (port/proto/action)", responses: {'200': {description: OK}}}
+    delete: {summary: "Delete ufw rule (protected ports refused)", responses: {'200': {description: OK}}}
+  /api/v1/security/ssh-keys:
+    get: {summary: "List authorized SSH keys (admin)", responses: {'200': {description: OK}}}
+    post: {summary: "Authorize SSH public key (admin)", responses: {'201': {description: Created}}}
+    delete: {summary: "Remove SSH key by fingerprint (admin)", responses: {'200': {description: OK}}}
+  /api/v1/security/audit:
+    get: {summary: "Audit log (own actions; admin sees all)", responses: {'200': {description: OK}}}
+  /api/v1/security/login-history:
+    get: {summary: "Login history", responses: {'200': {description: OK}}}
+  /api/v1/auth/2fa/status:
+    get: {summary: "TOTP 2FA status", responses: {'200': {description: OK}}}
+  /api/v1/auth/2fa/enroll:
+    post: {summary: "Start TOTP enrollment (secret + otpauth URL)", responses: {'200': {description: OK}}}
+  /api/v1/auth/2fa/confirm:
+    post: {summary: "Confirm TOTP code, returns recovery codes once", responses: {'200': {description: OK}}}
+  /api/v1/auth/2fa/disable:
+    post: {summary: "Disable 2FA (password + code)", responses: {'200': {description: OK}}}
+
+  /api/v1/docker:
+    get: {summary: "Docker status: installed, containers (compose_project/service, labels, cpu_percent, memory_mb, disk_mb, network, ip when reported), images, volumes; installed:false + hint when Docker absent", responses: {'200': {description: OK}}}
+  /api/v1/docker/stacks:
+    get: {summary: "Compose stacks grouped by project label (+ panel stacks); installed:false when Docker absent", responses: {'200': {description: OK}}}
+    post: {summary: "Create stack from compose YAML {name, compose_yaml} (validated: no privileged/host-net/host bind mounts); admin/reseller", responses: {'201': {description: Created}}}
+  /api/v1/docker/stacks/from-git:
+    post: {summary: "Create stack from public git repo {name, git_url, branch, compose_path}; admin/reseller", responses: {'201': {description: Created}}}
+  /api/v1/docker/stacks/{name}/start:
+    post: {summary: "Start stack (compose up -d / containers)", responses: {'200': {description: OK}}}
+  /api/v1/docker/stacks/{name}/stop:
+    post: {summary: "Stop stack", responses: {'200': {description: OK}}}
+  /api/v1/docker/stacks/{name}/restart:
+    post: {summary: "Restart stack", responses: {'200': {description: OK}}}
+  /api/v1/docker/stacks/{name}/remove:
+    post: {summary: "Remove stack (compose down; named volumes kept)", responses: {'200': {description: OK}}}
+  /api/v1/docker/containers:
+    post: {summary: "Create container (validated; no privileged/host-net/mounts)", responses: {'201': {description: Created}}}
+  /api/v1/docker/containers/{id}/start:
+    post: {summary: "Start container", responses: {'200': {description: OK}}}
+  /api/v1/docker/containers/{id}/stop:
+    post: {summary: "Stop container", responses: {'200': {description: OK}}}
+  /api/v1/docker/containers/{id}/restart:
+    post: {summary: "Restart container", responses: {'200': {description: OK}}}
+  /api/v1/docker/containers/{id}/remove:
+    post: {summary: "Remove container", responses: {'200': {description: OK}}}
+  /api/v1/docker/containers/{id}/logs:
+    get: {summary: "Container logs tail", responses: {'200': {description: OK}}}
+  /api/v1/monitoring/history:
+    get: {summary: "Metrics history samples (1-min, 24h ring; incl. network_in_mbps/network_out_mbps/disk_io_mbps when measured)", responses: {'200': {description: OK}}}
+  /api/v1/monitoring/alert-rules:
+    get: {summary: "List alert rules", responses: {'200': {description: OK}}}
+    post: {summary: "Create alert rule (cpu/memory/disk/service)", responses: {'201': {description: Created}}}
+  /api/v1/monitoring/alert-rules/{id}:
+    patch: {summary: "Update alert rule", responses: {'200': {description: OK}}}
+    delete: {summary: "Delete alert rule", responses: {'200': {description: OK}}}
+  /api/v1/monitoring/alert-events:
+    get: {summary: "Alert fire/resolve events", responses: {'200': {description: OK}}}
+  /api/v1/monitoring/notifications:
+    get: {summary: "Notification settings (admin)", responses: {'200': {description: OK}}}
+    post: {summary: "Set webhook URL + alert email (admin)", responses: {'200': {description: OK}}}
+  /api/v1/monitoring/notifications/test:
+    post: {summary: "Send test notification (admin)", responses: {'200': {description: OK}}}
+  /api/v1/monitoring/uptime:
+    get: {summary: "List uptime checks", responses: {'200': {description: OK}}}
+    post: {summary: "Add uptime check (website or URL)", responses: {'201': {description: Created}}}
+  /api/v1/monitoring/uptime/{id}/check:
+    post: {summary: "Run uptime check now", responses: {'200': {description: OK}}}
+  /api/v1/monitoring/uptime/{id}:
+    delete: {summary: "Delete uptime check", responses: {'200': {description: OK}}}
+  /api/v1/marketplace:
+    get: {summary: "App catalog with ready/coming status", responses: {'200': {description: OK}}}
+  /api/v1/marketplace/installed:
+    get: {summary: "Installed marketplace apps", responses: {'200': {description: OK}}}
+  /api/v1/marketplace/{app}/install:
+    post: {summary: "Install ready app recipe into a website", responses: {'201': {description: Created}}}
+  /api/v1/billing/settings:
+    get: {summary: "Billing settings (keys never returned)", responses: {'200': {description: OK}}}
+    post: {summary: "Set currency/gateway keys (encrypted)/auto-suspend", responses: {'200': {description: OK}}}
+  /api/v1/billing/invoices:
+    get: {summary: "List invoices (tenant-isolated)", responses: {'200': {description: OK}}}
+    post: {summary: "Create invoice", responses: {'201': {description: Created}}}
+  /api/v1/billing/invoices/{id}:
+    patch: {summary: "Update invoice", responses: {'200': {description: OK}}}
+    delete: {summary: "Delete invoice (admin)", responses: {'200': {description: OK}}}
+  /api/v1/billing/invoices/{id}/mark-paid:
+    post: {summary: "Mark invoice paid manually (no gateway charge)", responses: {'200': {description: OK}}}
+  /api/v1/billing/invoices/{id}/cancel:
+    post: {summary: "Cancel invoice", responses: {'200': {description: OK}}}
+  /api/v1/billing/invoices/{id}/checkout:
+    post: {summary: "Checkout state (honest; no fake charges)", responses: {'200': {description: OK}}}
+  /api/v1/billing/subscriptions:
+    get: {summary: "List subscriptions", responses: {'200': {description: OK}}}
+    post: {summary: "Create subscription", responses: {'201': {description: Created}}}
+  /api/v1/billing/subscriptions/{id}:
+    patch: {summary: "Update subscription", responses: {'200': {description: OK}}}
+    delete: {summary: "Delete subscription", responses: {'200': {description: OK}}}
+  /api/v1/servers/remote:
+    post: {summary: "Register remote server, returns one-time enrollment token", responses: {'201': {description: Created}}}
+  /api/v1/servers/{id}/enrollment-token:
+    post: {summary: "Rotate enrollment token (old token dies)", responses: {'200': {description: OK}}}
+  /api/v1/agent/heartbeat:
+    post: {summary: "Agent heartbeat (enrollment-token auth, no session)", responses: {'200': {description: OK}, '401': {description: Invalid token}}}
+  /api/v1/tickets:
+    get: {summary: "List support tickets (tenant-isolated)", responses: {'200': {description: OK}}}
+    post: {summary: "Create support ticket", responses: {'201': {description: Created}}}
+  /api/v1/tickets/{id}:
+    get: {summary: "Get ticket with messages", responses: {'200': {description: OK}}}
+    patch: {summary: "Update ticket status/priority", responses: {'200': {description: OK}}}
+  /api/v1/tickets/{id}/reply:
+    post: {summary: "Reply to ticket", responses: {'200': {description: OK}}}
+
+  /api/v1/branding:
+    get: {summary: "Public white-label branding (login page)", responses: {'200': {description: OK}}}
+    put: {summary: "Set global branding (admin)", responses: {'200': {description: OK}}}
+  /api/v1/branding/effective:
+    get: {summary: "Effective branding for current user (reseller override)", responses: {'200': {description: OK}}}
+  /api/v1/branding/reseller:
+    put: {summary: "Set reseller branding", responses: {'200': {description: OK}}}
+  /api/v1/api-tokens:
+    get: {summary: "List scoped API tokens (hash never returned)", responses: {'200': {description: OK}}}
+    post: {summary: "Create scoped API token (shown once)", responses: {'201': {description: Created}}}
+  /api/v1/api-tokens/{id}:
+    delete: {summary: "Revoke API token", responses: {'200': {description: OK}}}
+  /api/v1/auth/sessions:
+    get: {summary: "List own sessions (IP, user agent)", responses: {'200': {description: OK}}}
+  /api/v1/auth/sessions/{id}:
+    delete: {summary: "Revoke one session", responses: {'200': {description: OK}}}
+  /api/v1/auth/sessions/revoke-others:
+    post: {summary: "Revoke all other sessions", responses: {'200': {description: OK}}}
+  /api/v1/mail/logs:
+    get: {summary: "Mail log viewer (?lines=&q=)", responses: {'200': {description: OK}}}
+  /api/v1/mail/deliverability:
+    get: {summary: "Deliverability DNS checklist (?domain=)", responses: {'200': {description: OK}}}
+  /api/v1/mail/rate-limit:
+    get: {summary: "Outbound mail rate limit", responses: {'200': {description: OK}}}
+    put: {summary: "Set outbound mail rate limit", responses: {'200': {description: OK}}}
+  /api/v1/mail/webmail:
+    get: {summary: "Webmail status", responses: {'200': {description: OK}}}
+  /api/v1/mail/webmail/config:
+    post: {summary: "Generate Roundcube config + nginx vhost", responses: {'200': {description: OK}}}
+  /api/v1/resources/usage:
+    get: {summary: "Disk usage vs plan with warnings", responses: {'200': {description: OK}}}
+  /api/v1/security/integrity:
+    get: {summary: "Panel binary SHA-256 checksums", responses: {'200': {description: OK}}}
+  /api/v1/security/malware-scan:
+    post: {summary: "ClamAV scan website (501 if not installed)", responses: {'200': {description: OK}, '501': {description: ClamAV not installed}}}
+  /api/v1/security/modsecurity:
+    get: {summary: "ModSecurity status", responses: {'200': {description: OK}}}
+  /api/v1/security/rspamd:
+    get: {summary: "Rspamd status", responses: {'200': {description: OK}}}
+
+  # v0.8.0: multi-PHP, AI (bring-your-own-key), cloud, custom RBAC,
+  # SSO skeleton, web-server templates. Not production-proven.
+  /api/v1/php/versions:
+    get: {summary: "List PHP versions under LIRA_PHP_ETC_ROOT with installed/FPM status (missing versions reported honestly)", responses: {'200': {description: OK}}}
+  /api/v1/websites/{id}/php-version:
+    post:
+      summary: "Switch website PHP version (installed versions only; refused honestly otherwise)"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error / version not installed}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found (or other tenant)}
+  /api/v1/ai/settings:
+    get: {summary: "AI settings (configured or not; API key never returned)", responses: {'200': {description: OK}}}
+    put: {summary: "Set AI provider/model + bring-your-own-key (encrypted at rest, masked)", responses: {'200': {description: OK}}}
+  /api/v1/ai/chat:
+    post: {summary: "AI chat (honest not-configured error until a key is saved; no fake answers)", responses: {'200': {description: OK}, '503': {description: AI not configured}}}
+  /api/v1/ai/actions:
+    post: {summary: "Execute an AI-proposed action after explicit user confirmation (nothing runs without it)", responses: {'200': {description: OK}, '403': {description: Forbidden (RBAC)}}}
+  /api/v1/cloud/providers:
+    get: {summary: "List cloud providers + connection status (tokens never returned)", responses: {'200': {description: OK}}}
+  /api/v1/cloud/providers/{provider}:
+    put:
+      summary: "Connect/update cloud provider token, least-privilege (encrypted at rest, masked; admin)"
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation / provider auth error}
+    delete:
+      summary: "Remove cloud provider token (admin)"
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+  /api/v1/cloud/{provider}/servers:
+    get:
+      summary: "List servers from a connected cloud provider (read-only; honest empty/not-connected state)"
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+        '400': {description: Provider not connected / auth error}
+    post:
+      summary: "Create a cloud server (admin + cloud.create permission; real provider billing may apply)"
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '201': {description: Created}
+        '403': {description: Forbidden (RBAC)}
+  /api/v1/cloud/cloudflare/dns-sync:
+    post: {summary: "Cloudflare DNS sync (preview/diff first; apply only on explicit request, test zone first)", responses: {'200': {description: OK}, '400': {description: Validation / provider auth error}}}
+  /api/v1/rbac/permissions:
+    get: {summary: "List assignable permissions catalogue", responses: {'200': {description: OK}}}
+  /api/v1/rbac/roles:
+    get: {summary: "List built-in + custom roles", responses: {'200': {description: OK}}}
+    post: {summary: "Create custom role with permission subset (admin)", responses: {'201': {description: Created}, '403': {description: Forbidden (RBAC)}}}
+  /api/v1/rbac/roles/{id}:
+    patch:
+      summary: "Update custom role (admin)"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+    delete:
+      summary: "Delete custom role (admin)"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: OK}
+  /api/v1/rbac/assign:
+    post: {summary: "Assign a role to a user (admin; denied actions return 403)", responses: {'200': {description: OK}, '403': {description: Forbidden (RBAC)}}}
+  /api/v1/sso/settings:
+    get: {summary: "SSO settings skeleton (client secret never returned)", responses: {'200': {description: OK}}}
+    put: {summary: "Set SSO identity-provider settings (secret encrypted at rest)", responses: {'200': {description: OK}}}
+  /api/v1/sso/test:
+    post: {summary: "Test SSO connection (honest success/error; skeleton, keep password login)", responses: {'200': {description: OK}, '400': {description: Connection test failed}}}
+  /api/v1/sso/login:
+    get:
+      summary: "Start SSO login flow (redirect to identity provider; skeleton)"
+      security: []
+      responses:
+        '302': {description: Redirect to identity provider}
+        '503': {description: SSO not configured}
+  /api/v1/sso/callback:
+    get:
+      summary: "SSO callback from identity provider (skeleton)"
+      security: []
+      responses:
+        '200': {description: OK}
+        '401': {description: SSO authentication failed}
+  /api/v1/webserver:
+    get: {summary: "Web-server status (nginx live; Apache/OpenLiteSpeed installed-or-not, honestly)", responses: {'200': {description: OK}}}
+    put: {summary: "Record preferred web server choice (admin; does not switch live serving in v0.8.0)", responses: {'200': {description: OK}}}
+  /api/v1/webserver/preview:
+    post: {summary: "Preview Apache/OpenLiteSpeed config template for a website (preview only, applies nothing, nginx unchanged)", responses: {'200': {description: OK}}}
+
+  /api/v1/system/mtls:
+    get: {summary: "mTLS agent listener status (enabled, addr, CA/server cert fingerprints + expiry, revoked serial count; never private keys; admin)", responses: {'200': {description: OK}, '403': {description: Forbidden (RBAC)}}}
+    post: {summary: "Revoke an agent certificate by serial (deny-list checked at :8443 handshake; admin). Body {serial, reason?}", responses: {'200': {description: OK}, '400': {description: Validation error}, '403': {description: Forbidden (RBAC)}, '404': {description: Unknown serial}}}
+  /api/v1/system/store:
+    get: {summary: "State store status (json or postgres JSONB v1, database name, schema version, revision; DATABASE_URL/password never returned; admin)", responses: {'200': {description: OK}, '403': {description: Forbidden (RBAC)}}}
+  /api/v1/sso/verify-id-token:
+    post: {summary: "Verify an SSO id_token against provider JWKS (signature + issuer/audience/expiry; keep password login). Body {id_token}", responses: {'200': {description: Verified claims}, '400': {description: SSO not configured / malformed token}, '401': {description: Signature or claims verification failed}, '429': {description: Rate limited}}}
+  /api/v1/plugins/publishers:
+    get: {summary: "List trusted plugin publishers (public keys/fingerprints only; admin)", responses: {'200': {description: OK}, '403': {description: Forbidden (RBAC)}}}
+    post: {summary: "Register a plugin publisher public key (admin). Body {name, public_key}", responses: {'201': {description: Created}, '400': {description: Validation error}, '403': {description: Forbidden (RBAC)}}}
+  /api/v1/plugins/publishers/{id}:
+    delete:
+      summary: "Remove a trusted plugin publisher (future signed installs from that key are no longer trusted; admin)"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses: {'200': {description: OK}, '403': {description: Forbidden (RBAC)}, '404': {description: Not found}}
+  /api/v1/plugins/signing-settings:
+    get: {summary: "Plugin signing settings (require_signed on/off; admin)", responses: {'200': {description: OK}, '403': {description: Forbidden (RBAC)}}}
+    put: {summary: "Set plugin signing settings (require_signed=true blocks unsigned/wrong-key plugin installs; admin). Body {require_signed}", responses: {'200': {description: OK}, '400': {description: Validation error}, '403': {description: Forbidden (RBAC)}}}
+  /api/v1/plugins/keypair:
+    post: {summary: "Generate a plugin publisher keypair (private key returned ONCE, never stored; store it offline; admin)", responses: {'201': {description: Keypair generated}, '403': {description: Forbidden (RBAC)}}}
+  /api/v1/plugins/sign:
+    post: {summary: "Sign a plugin manifest with a publisher private key (used in memory only, never stored or logged; prefer offline signing). Body {manifest, private_key}", responses: {'200': {description: Signed manifest}, '400': {description: Validation / key mismatch}, '403': {description: Forbidden (RBAC)}}}
+  /api/v1/system/versions:
+    get: {summary: "Versions page data (panel/API/agent and detected nginx/PHP/MariaDB/PostgreSQL versions, honestly absent when not installed; admin)", responses: {'200': {description: OK}, '403': {description: Forbidden (RBAC)}}}
+  /api/v1/system/update-check:
+    post: {summary: "Manual update check (reports newer release if any; check-only, never downloads or installs; admin)", responses: {'200': {description: Update status}, '403': {description: Forbidden (RBAC)}, '502': {description: Release feed unreachable}, '429': {description: Rate limited}}}
+  /api/v1/system/config/export:
+    post: {summary: "Export panel config as a passphrase-encrypted bundle (contains secrets; lost passphrase = lost export; admin). Body {passphrase}", responses: {'200': {description: Encrypted export bundle}, '400': {description: Validation error}, '403': {description: Forbidden (RBAC)}}}
+  /api/v1/system/config/import:
+    post: {summary: "Import a passphrase-encrypted config bundle (decrypt + validate; dry_run=true previews without applying; admin). Body {passphrase, bundle, dry_run?}", responses: {'200': {description: Imported or preview}, '400': {description: Wrong passphrase / invalid bundle}, '403': {description: Forbidden (RBAC)}}}
+
+  /api/v1/workers:
+    get: {summary: "List queue workers (preset, working_dir, status)", responses: {'200': {description: OK}}}
+    post:
+      summary: "Create queue worker (preset only: laravel-queue, node-worker, python-worker; working_dir under web/app roots; systemd Restart=always)"
+      responses: {'201': {description: Created}, '400': {description: Validation error}}
+  /api/v1/workers/{id}:
+    get: {summary: "Get queue worker", responses: {'200': {description: OK}, '404': {description: Not found}}}
+    delete: {summary: "Delete queue worker (unit removed, files kept)", responses: {'200': {description: OK}}}
+  /api/v1/workers/{id}/restart:
+    post: {summary: "Restart queue worker", responses: {'200': {description: OK}}}
+  /api/v1/workers/{id}/logs:
+    get: {summary: "Queue worker journal logs", responses: {'200': {description: OK}}}
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Session token from POST /api/v1/auth/login, or scoped API token (vpat_...) from POST /api/v1/api-tokens

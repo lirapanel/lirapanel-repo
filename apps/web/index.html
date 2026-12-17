@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/favicon-180x180.png" />
+    <!-- rc17: preload the single icon sprite with the login page so the
+         dashboard icons are already cached at login — one self-hosted
+         request instead of 105 separate icon PNGs, no CDN anywhere. -->
+    <link rel="preload" as="image" type="image/webp" href="/icons-sprite-v18.webp" fetchpriority="high" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Theme: DEFAULT is day/light for everyone. Dark is applied only when
+      // the user explicitly selected it before (persisted choice). The OS /
+      // browser prefers-color-scheme is intentionally ignored on first load.
+      try {
+        if (localStorage.getItem("lirapanel-theme") === "dark") {
+          document.documentElement.classList.add("dark");
+          document.documentElement.style.colorScheme = "dark";
+        } else {
+          document.documentElement.style.colorScheme = "light";
+        }
+      } catch (e) { /* storage unavailable: stay light */ }
+      // Language: restore the stored choice before first paint so
+      // html lang/dir (RTL for ar/ur/fa/he/ps) are right immediately.
+      try {
+        var lang = localStorage.getItem("lirapanel-language");
+        if (lang) {
+          document.documentElement.lang = lang;
+          if (["ar", "ur", "fa", "he", "ps"].indexOf(lang) >= 0) {
+            document.documentElement.dir = "rtl";
+          }
+        }
+      } catch (e) { /* storage unavailable: English LTR default */ }
+    </script>
+    <title>LiraPanel — Hosting &amp; Infrastructure Platform</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

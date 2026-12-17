@@ -1,0 +1,29 @@
+[Unit]
+Description=LiraPanel API (control plane)
+Documentation=file:/opt/lirapanel/docs/INSTALL-VPS.md
+After=network.target mariadb.service
+Wants=mariadb.service
+
+[Service]
+# v0.2.0: runs as root so it can provision nginx / PHP-FPM / MariaDB
+# (write vhosts and PHP pools, create databases, reload services).
+# Test VPS only — do not host real client websites on this version yet.
+# A least-privilege service user is planned for a later release.
+Type=simple
+ExecStart=/opt/lirapanel/bin/lirapanel-api
+EnvironmentFile=/etc/lirapanel/lirapanel.env
+WorkingDirectory=/opt/lirapanel
+Restart=on-failure
+RestartSec=3
+UMask=0077
+PrivateTmp=true
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,28 @@
+[Unit]
+Description=LiraPanel server agent
+Documentation=file:/opt/lirapanel/docs/INSTALL-VPS.md
+After=network.target
+
+[Service]
+# v0.2.0: runs as root (same reason as lirapanel-api: it executes
+# provisioning commands on this server). Listens on 127.0.0.1:8091
+# only and requires the X-Agent-Token header matching
+# /etc/lirapanel/agent.token. Test VPS only.
+Type=simple
+ExecStart=/opt/lirapanel/bin/lirapanel-agent serve
+EnvironmentFile=/etc/lirapanel/lirapanel.env
+WorkingDirectory=/opt/lirapanel
+Restart=on-failure
+RestartSec=3
+UMask=0077
+PrivateTmp=true
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
