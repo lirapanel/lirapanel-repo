@@ -147,7 +147,7 @@ func TestV9MTLSHandshake(t *testing.T) {
 
 func TestV9MTLSMainListenerGateAndAdmin(t *testing.T) {
 	t.Setenv("LIRA_MTLS_ENABLED", "1")
-	t.Setenv("LIRA_CERT_DIR", t.TempDir())
+	certDir := t.TempDir(); t.Setenv("LIRA_CERT_DIR", certDir); t.Setenv("VELO_CERT_DIR", certDir)
 	_, h := v9App()
 	// Agent endpoint on the plain listener is refused when mTLS is on.
 	code, out := do(t, h, "POST", "/api/v1/agent/heartbeat", "sometoken", `{}`)
