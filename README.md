@@ -2,7 +2,7 @@
 
 <img src="assets/lirapanel-logo-full-transparent.png" alt="LiraPanel — Web Control" width="420">
 
-# LiraPanel
+# LiraPanel.Com
 
 ### The Most Secure Free & Open-Source Web Hosting Control Panel
 
