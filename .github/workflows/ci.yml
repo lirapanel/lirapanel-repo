@@ -1,0 +1,36 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  go:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24" }
+      - name: API vet + test
+        working-directory: apps/api
+        run: go vet ./... && go test ./...
+      - name: Agent vet + test
+        working-directory: agents/lirapanel-agent
+        run: go vet ./... && go test ./...
+      - name: CLI vet + build
+        working-directory: apps/cli
+        run: go vet ./... && go build ./...
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Web build
+        working-directory: apps/web
+        run: npm install && npm run build
+  installer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer syntax + dry-run refusal paths
+        run: bash -n apps/installer/install.sh
