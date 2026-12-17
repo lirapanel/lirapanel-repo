@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.2.1 — Release-directory one-command install
+## v1.2.1 - 2026-12-17 — Release-directory one-command install
 - All install commands now use the release directory:
   `curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s --` followed by the same explicit
   `--with-<feature>` / `--without-<feature>` flags. The panel Install
@@ -91,13 +91,13 @@
 All notable changes to LiraPanel (rc1 and earlier: VeloPanel) are documented here (Keep a Changelog +
 Semantic Versioning).
 
-## [1.0.0] - 2026-12-17 — Production release
+## [1.0.0] — Production release
 - Version 1.0.0; acceptance script customer-port + catalog wording fixes.
 - systemd hardening (UMask 0077, PrivateTmp, ProtectHome/Kernel, LockPersonality, RestrictSUIDSGID, LimitNOFILE).
 - Safe update script `scripts/update.sh` (backup, SHA256, dry-run, health, rollback note).
 - Production checklist + upgrade doc; installer production wording. Honest risks remain in checklist (API root, PRD partials).
 
-## [1.0.0-rc27] - 2026-12-17 — Email/Database create, change password, export/import, upload limits (VPS test)
+## [1.0.0-rc27] — Email/Database create, change password, export/import, upload limits (VPS test)
 
 the project owner rc27 requests, backend + frontend:
 
@@ -143,7 +143,7 @@ production-ready. Real-VPS proof still owed: mysqldump/mysql
 streaming against live MariaDB, php-fpm pool reload with the new
 limits, and a large import through the panel nginx vhost.
 
-## [1.0.0-rc26] - 2026-12-17 — "LiraPanel / Web Panel" logo text (VPS test)
+## [1.0.0-rc26] — "LiraPanel / Web Panel" logo text (VPS test)
 
 the project owner: beside the logo write "LiraPanel" with "Web Panel"
 underneath. The "Community edition" text is removed from the
@@ -154,7 +154,7 @@ the login BrandMark now show the fox icon with "LiraPanel" and
 Settings/About and the docs. See
 docs/UPGRADE-v1.0.0-rc25-to-v1.0.0-rc26.md.
 
-## [1.0.0-rc25] - 2026-12-17 — Final LiraPanel fox logo (VPS test)
+## [1.0.0-rc25] — Final LiraPanel fox logo (VPS test)
 
 the project owner finalised the LiraPanel logo: geometric fox forming the
 letter L in teal/copper, with "LiraPanel / WEB PANEL" in the full
@@ -166,7 +166,7 @@ favicon set) is reserved for the lirapanel.com website and ships
 in docs/assets/website-logo/. See
 docs/UPGRADE-v1.0.0-rc24-to-v1.0.0-rc25.md.
 
-## [1.0.0-rc24] - 2026-12-17 — Admin port 2087 / user port 2083 HTTPS, IP Management public IPs only (VPS test)
+## [1.0.0-rc24] — Admin port 2087 / user port 2083 HTTPS, IP Management public IPs only (VPS test)
 
 the project owner: only 2087 for admin and only 2083 for user/reseller; and
 IP Management showed 100.64.0.3 (tailscale0), 172.17.0.1
@@ -193,7 +193,7 @@ with backoff, free-disk check, and real download %/MiB progress
 in the install job. See
 docs/UPGRADE-v1.0.0-rc23-to-v1.0.0-rc24.md.
 
-## [1.0.0-rc23] - 2026-12-16 — Docker HTTPS + pasted credentials, Fail2ban/ClamAV default, install builder (VPS test)
+## [1.0.0-rc23] — Docker HTTPS + pasted credentials, Fail2ban/ClamAV default, install builder (VPS test)
 
 the project owner: Docker app install (Uptime Kuma) with HTTPS selected and his
 own username/password pasted showed another system-created access and
@@ -212,7 +212,7 @@ Command builder with --with-/--without- flags for every feature.
 See docs/UPGRADE-v1.0.0-rc22-to-v1.0.0-rc23.md and
 docs/INSTALL-COMMAND-BUILDER.md.
 
-## [1.0.0-rc22] - 2026-12-16 — Clean login: no demo preview, Open WebMail (VPS test)
+## [1.0.0-rc22] — Clean login: no demo preview, Open WebMail (VPS test)
 
 the project owner: the "View demo (API offline)" section with Demo
 admin/customer/reseller buttons on the login page is not needed —
@@ -225,7 +225,7 @@ menus, API messages) — no Roundcube label in the UI; Roundcube stays
 only as the internal technical webmail engine. See
 docs/UPGRADE-v1.0.0-rc21-to-v1.0.0-rc22.md.
 
-## [1.0.0-rc21] - 2026-12-16 — Stylish panel + webmail login pages (VPS test)
+## [1.0.0-rc21] — Stylish panel + webmail login pages (VPS test)
 
 the project owner: LiraPanel login page more stylish/modern with a Webmail Login
 link, webmail login page stylish like the hosting panel; correction —
@@ -237,7 +237,7 @@ matching `#webmail-login` page, and a real Roundcube sign-in bridge
 (token fetch, credential POST, cookie forwarding, rate limit, honest
 401/503). See docs/UPGRADE-v1.0.0-rc20-to-v1.0.0-rc21.md.
 
-## [1.0.0-rc20] - 2026-12-16 — IP Management, PHP for every role, Add Website app select + CMS live progress (VPS test)
+## [1.0.0-rc20] — IP Management, PHP for every role, Add Website app select + CMS live progress (VPS test)
 
 the project owner: IP Management for multi-IP VPS/dedicated servers (detect at
 setup, admin adds IPs later, assign dedicated/shared/multiple IPs to
@@ -255,7 +255,7 @@ Honest limits: an added IP record does not configure netplan/OS
 (provider must route the IP), website vhosts are not pinned per-IP
 yet. See docs/UPGRADE-v1.0.0-rc19-to-v1.0.0-rc20.md.
 
-## [1.0.0-rc19] - 2026-12-16 — Docker apps open on a direct public port, no blank app links (VPS test)
+## [1.0.0-rc19] — Docker apps open on a direct public port, no blank app links (VPS test)
 
 the project owner live: installed n8n, clicked http://<server>:8080/apps/n8n/ and
 nothing/blank came. n8n (like Uptime Kuma, WordPress, Nextcloud,
@@ -276,7 +276,7 @@ secondary proxy URL; the direct port bypasses it. Acceptance section
 18 checks the public-port wording and that no stack reports /apps/
 as access_url. See docs/UPGRADE-v1.0.0-rc18-to-v1.0.0-rc19.md.
 
-## [1.0.0-rc18] - 2026-12-16 — Add Website lands on All Sites, catalog logos, no blank pages (VPS test)
+## [1.0.0-rc18] — Add Website lands on All Sites, catalog logos, no blank pages (VPS test)
 
 the project owner live on rc17: Add Website, add a website, then the same blank
 Add Website page — by default it should go to Websites > All Sites.
@@ -297,7 +297,7 @@ success now offers View Installed Apps. Acceptance section 17 checks
 catalog icon slugs and the redirect/sprite markers in the bundle. See
 docs/UPGRADE-v1.0.0-rc17-to-v1.0.0-rc18.md.
 
-## [1.0.0-rc17] - 2026-12-16 — Full offline package, instant icons (VPS test)
+## [1.0.0-rc17] — Full offline package, instant icons (VPS test)
 
 the project owner: after login the folder icons arrived with some delay — is an
 external CDN or third party used? He needs the full package. Answer:
@@ -314,7 +314,7 @@ verifies sprite/cache/gzip/CSP/no-external-URL. See
 docs/OFFLINE-FULL-PACKAGE.md and
 docs/UPGRADE-v1.0.0-rc16-to-v1.0.0-rc17.md.
 
-## [1.0.0-rc16] - 2026-12-16 — Dashboard one box, thin category lines (VPS test)
+## [1.0.0-rc16] — Dashboard one box, thin category lines (VPS test)
 
 the project owner: the left category label column on the dashboard is not
 needed; instead put all categories in one box separated by a thin
@@ -326,7 +326,7 @@ below at exactly 7 per desktop line. Right stats rail unchanged,
 light default, dark on select. See
 docs/UPGRADE-v1.0.0-rc15-to-v1.0.0-rc16.md.
 
-## [1.0.0-rc15] - 2026-12-16 — Dashboard right stats rail (VPS test)
+## [1.0.0-rc15] — Dashboard right stats rail (VPS test)
 
 the project owner: feature tiles stay in the middle, add a bar on the right
 showing storage, health, email and other things. Admin dashboard now
@@ -343,7 +343,7 @@ rail stacks below tiles on tablet/mobile, no horizontal overflow;
 light default, dark on select. Acceptance section 15 checks rail
 endpoints. See docs/UPGRADE-v1.0.0-rc14-to-v1.0.0-rc15.md.
 
-## [1.0.0-rc14] - 2026-12-16 — Powerful / modern / professional (VPS test)
+## [1.0.0-rc14] — Powerful / modern / professional (VPS test)
 
 the project owner: make it more powerful, upgraded, modern and professional;
 delete Invoice/Billing menu; add language selector with 50+ world
@@ -357,7 +357,7 @@ honest English fallback for others. Billing menu/submenu/tile removed
 all roles (tile replaced, still 7 per line; API internal only).
 Accessibility/print polish. See docs/POWERFUL-UPGRADE.md roadmap.
 
-## [1.0.0-rc13] - 2026-12-15 — Marketplace menu removed (VPS test)
+## [1.0.0-rc13] — Marketplace menu removed (VPS test)
 
 the project owner: Marketplace and Applications both in menu — no need
 Marketplace. Removed Marketplace top-level sidebar menu (admin,
@@ -368,7 +368,7 @@ Admin dashboard tile replaced with CMS Catalog (still 105 tiles,
 Old "marketplace" links alias to Applications > CMS Catalog.
 Backend /api/v1/marketplace endpoints unchanged (internal API).
 
-## [1.0.0-rc12] - 2026-12-15 — Acceptance glue-check fix (VPS test)
+## [1.0.0-rc12] — Acceptance glue-check fix (VPS test)
 
 Acceptance script only: the ns1/ns2 glue check grepped the response
 *filename* (`printf '%s' "$BODY" | grep ...`) instead of its
@@ -381,7 +381,7 @@ glue. Verified against live-shaped fixtures on both jq and python3
 paths. Product code unchanged apart from version bump; all rc11
 glue repairs kept.
 
-## [1.0.0-rc11] - 2026-12-15 — DNS glue store records (VPS test)
+## [1.0.0-rc11] — DNS glue store records (VPS test)
 
 ns1/ns2 glue now exists as real store records for every auto/manual
 zone, not only synthesised in the zone file (rc10 live acceptance
@@ -391,7 +391,7 @@ without provisioning) and domain-services creation; server-IP
 detection is IPv4-only with fallback to existing A records.
 Existing zones repaired on startup/read, idempotently.
 
-## [1.0.0-rc10] - 2026-12-15 — BIND ns1/ns2 glue fix (VPS test)
+## [1.0.0-rc10] — BIND ns1/ns2 glue fix (VPS test)
 
 Default DNS records now include ns1/ns2 A glue (server IP) alongside
 @ / www / mail / ftp. Zone files declare ns1/ns2.<zone> as NS, so
@@ -405,7 +405,7 @@ checks ns1/ns2 glue records are present. All rc9 fixes kept
 (DKIM TXT chunking, CMS/Docker install audit); stale Joomla DB-name
 test expectation updated to the rc9 full-domain name.
 
-## [1.0.0-rc9] - 2026-12-15 — BIND DKIM TXT fix + CMS/Docker install audit (VPS test)
+## [1.0.0-rc9] — BIND DKIM TXT fix + CMS/Docker install audit (VPS test)
 
 BIND zone files now split long TXT values (DKIM/SPF/DMARC) into
 255-char quoted chunks — rc8 wrote DKIM as one >255-char string and
@@ -421,7 +421,7 @@ pending_setup status until the web wizard is finished, archive
 extraction errors on zero files or >100MiB truncation instead of
 reporting success.
 
-## [1.0.0-rc8] - 2026-12-15 — Submenus, Docker live install, BIND9, PHP Manager (VPS test)
+## [1.0.0-rc8] — Submenus, Docker live install, BIND9, PHP Manager (VPS test)
 
 Sidebar dropdown submenus with focused split pages (DNS, Email, Websites,
 Databases, Docker, Security, Monitoring, Billing, Settings, Applications);
@@ -432,7 +432,7 @@ BIND9 installed/enabled by default with zone serving fixed and UI controls.
 PHP Manager: install PHP 8.1-8.5, extensions install/enable/disable, rebuild
 with live job log. Acceptance extended to all install flows.
 
-## [1.0.0-rc7] - 2026-12-15 — Professional File Manager + deep polish (VPS test)
+## [1.0.0-rc7] — Professional File Manager + deep polish (VPS test)
 
 File Manager rebuilt to cPanel/Plesk/Filebrowser standard: sidebar
 (websites/shortcuts/bookmarks/Trash), toolbar, breadcrumb + typed
@@ -447,7 +447,7 @@ socket detection + panel-vhost repair. Deep modern polish: loading
 skeletons, modal/toast animation, consistent design system.
 Docs: MENU-AUDIT-rc7.md, BUGFIX-rc7.md.
 
-## [1.0.0-rc6] - 2026-12-15 — Live-feedback fixes + full menu audit (VPS test)
+## [1.0.0-rc6] — Live-feedback fixes + full menu audit (VPS test)
 
 Panel domain+SSL flow with DNS pre-check; WordPress install access panel
 (password once) + retry; add-domain auto-refresh/success, auto mail domain
@@ -457,7 +457,7 @@ configured at /webmail/, phpMyAdmin at /phpmyadmin/; monitoring/marketplace
 counts fixed; existing-site repair on startup; first-login security prompt;
 full menu audit docs/MENU-AUDIT-rc6.md.
 
-## [1.0.0-rc5] - 2026-12-15 — Customer (user) dashboard + reseller dashboard (VPS test)
+## [1.0.0-rc5] — Customer (user) dashboard + reseller dashboard (VPS test)
 
 ### Added
 - **Dedicated customer dashboard**: customer login lands on their own
@@ -493,7 +493,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
   sites/accounts: `docs/UPGRADE-v1.0.0-rc4-to-v1.0.0-rc5.md`.
   Acceptance script gains user-dashboard/isolation/login-as checks.
 
-## [1.0.0-rc4] - 2026-12-15 — 7-per-line dashboard + style pass (VPS test)
+## [1.0.0-rc4] — 7-per-line dashboard + style pass (VPS test)
 
 ### Changed
 - **Dashboard merged categories**: the 23 small categories (some rows
@@ -516,7 +516,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
 - rc2/rc3 -> rc4 in place, preserving state/secrets/password/sites:
   `docs/UPGRADE-v1.0.0-rc3-to-v1.0.0-rc4.md`.
 
-## [1.0.0-rc3] - 2026-12-15 — Frontend redesign + file-manager operations (VPS test)
+## [1.0.0-rc3] — Frontend redesign + file-manager operations (VPS test)
 
 ### Changed
 - **Frontend redesign**: full-height sidebar; dashboard tiles
@@ -555,7 +555,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
   (9 Done / 22 Partial; 1 Met / 16 Partial / 1 Not yet). API runs
   as root; Ubuntu 24.04 only tested path.
 
-## [1.0.0-rc2] - 2026-12-15 — LiraPanel rename, security hardening, dashboard/monitor/Docker stacks (VPS test)
+## [1.0.0-rc2] — LiraPanel rename, security hardening, dashboard/monitor/Docker stacks (VPS test)
 
 ### Changed
 - **Final name: LiraPanel** (rc1 was VeloPanel). Binaries
@@ -621,7 +621,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
   in the build environment (not run); `go vet` clean. 22/31 modules
   Partial; API runs as root; panel HTTP :8080 until domain + SSL.
 
-## [1.0.0-rc1] - 2026-12-15 — Release candidate: PRD audit, acceptance test, gap fixes (VPS test)
+## [1.0.0-rc1] — Release candidate: PRD audit, acceptance test, gap fixes (VPS test)
 
 ### Added
 - **PRD coverage audit** (`docs/PRD-COVERAGE.md`): all 31 modules
@@ -680,7 +680,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
   22/31 modules Partial; API still runs as root; panel HTTP :8080
   until a domain + SSL; working name, final name TBD.
 
-## [0.9.0] - 2026-12-15 — Enforced mTLS, PostgreSQL store, SSO JWKS, plugin signing, hardening (VPS test)
+## [0.9.0] — Enforced mTLS, PostgreSQL store, SSO JWKS, plugin signing, hardening (VPS test)
 
 ### Added
 - Enforced mTLS for remote agents (opt-in installer `--with-mtls`):
@@ -741,7 +741,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
   CSP can break inline-script embeds; config export contains
   secrets and dies with its passphrase; update check never installs.
 
-## [0.8.0] - 2026-12-15 — Multi-PHP, AI (bring-your-own-key), cloud, custom roles, SSO skeleton, Apache/OLS templates (VPS test)
+## [0.8.0] — Multi-PHP, AI (bring-your-own-key), cloud, custom roles, SSO skeleton, Apache/OLS templates (VPS test)
 
 ### Added
 - Multi-PHP: per-website PHP version switching across installed
@@ -781,7 +781,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
   (templates/status only, nginx live), PHP 8.2/8.4 require trusting
   the ondrej/php PPA, cloud/Cloudflare tokens are real credentials.
 
-## [0.7.0] - 2026-12-15 — Email v2, white-label, API tokens/CLI, security v2 (VPS test)
+## [0.7.0] — Email v2, white-label, API tokens/CLI, security v2 (VPS test)
 
 ### Added
 - Email v2: Rspamd opt-in (`--with-rspamd`, milter note not auto-enabled),
@@ -814,7 +814,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
   Rspamd milter and ModSecurity blocking are manual tested steps;
   Ghost data lives in Docker volume (not website backups).
 
-## [0.6.0] - 2026-12-15 — Developer platform, remote jobs, plugins, cache, backups v2 (VPS test)
+## [0.6.0] — Developer platform, remote jobs, plugins, cache, backups v2 (VPS test)
 
 ### Added
 - Node/Python app hosting: validated start presets (no free shell),
@@ -843,7 +843,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
   git repos unsupported; deployments synchronous; plugin signatures not
   publisher-verified; Redis purge flushes shared DB 0.
 
-## [0.5.0] - 2026-12-15 — Docker, monitoring/alerts, marketplace, billing, multi-server registry, tickets (VPS test)
+## [0.5.0] — Docker, monitoring/alerts, marketplace, billing, multi-server registry, tickets (VPS test)
 
 ### Added
 - Docker (installer `--with-docker`/`--no-docker`, opt-in docker.io):
@@ -872,7 +872,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
 - Not production-ready; not live-VPS proven yet. No gateway charges,
   no remote provisioning (mTLS next), Docker ports bypass UFW.
 
-## [0.4.0] - 2026-12-15 — Email, DNS, FTP, security/2FA (VPS test)
+## [0.4.0] — Email, DNS, FTP, security/2FA (VPS test)
 
 ### Added
 - Email server: Postfix virtual mailboxes + Dovecot IMAP/POP3
@@ -911,7 +911,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
   release, API as root, JSON state store, AGPL-3.0-only, "VeloPanel"
   is the working name.
 
-## [0.3.0] - 2026-12-15 — Accounts, domains, WordPress (VPS test)
+## [0.3.0] — Accounts, domains, WordPress (VPS test)
 
 ### Added
 - Customers + resellers CRUD, hosting plans with enforced count quotas,
@@ -927,7 +927,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
 - Still single-server test release, API as root, JSON state store.
   Email/DNS-server/Docker/billing/multi-server remain roadmap.
 
-## [0.2.0] - 2026-12-15 — VPS test release (single server)
+## [0.2.0] — VPS test release (single server)
 
 ### Added
 - Real provisioning: Nginx vhosts + per-site PHP-FPM pools, MariaDB
@@ -947,7 +947,7 @@ full menu audit docs/MENU-AUDIT-rc6.md.
   + SSL added. Email/DNS/reseller/billing/Docker/WordPress/multi-server
   remain roadmap placeholders.
 
-## [0.1.0] - 2026-12-15 — Milestone 1: Foundation
+## [0.1.0] — Milestone 1: Foundation
 
 ### Added
 - Monorepo: apps (web/api/cli/installer), agents/velopanel-agent,
