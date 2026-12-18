@@ -1,12 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
-# LiraPanel — Security Hardening (v1.0.0-rc2)
+# LiraPanel — Security Hardening
 
-What the panel enforces, what it does not, and the checklist to run on
-your VPS. LiraPanel is a release candidate for a **test VPS only**;
-nothing here makes it production-ready, and no software is
-"unhackable" — treat this as defence in depth, not a guarantee.
+This guide describes the security controls enforced by LiraPanel, the operational considerations that remain the server owner's responsibility, and the checklist to run on your VPS. Security is provided as defence in depth; keep the server updated and complete the production checklist before placing it into service.
 
-## Enforced by the panel (rc2)
+## Security controls enforced by the panel
 
 ### Authentication, sessions, 2FA
 - Passwords hashed with **Argon2id** (t=3, m=64 MiB, p=2, 16-byte
@@ -131,7 +128,7 @@ nothing here makes it production-ready, and no software is
 - The installer does **not** disable SSH password authentication —
   doing that automatically risks locking you out. See the checklist.
 
-## Honest limits
+## Operational considerations
 
 - **The API runs as root** so it can provision nginx/PHP/MariaDB/
   mail/DNS/FTP. A panel compromise is a server compromise. Test VPS
