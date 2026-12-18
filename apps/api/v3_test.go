@@ -209,7 +209,7 @@ func TestDomainsSubdomainAliasRedirect(t *testing.T) {
 	}
 	_ = os.MkdirAll(filepath.Join(root, "www/main.example.com/logs"), 0o755)
 	_ = os.WriteFile(filepath.Join(root, "www/main.example.com/logs/access.log"),
-		[]byte("1.2.3.4 - - [15/Dec/2026:00:00:00 +0000] \"GET / HTTP/1.1\" 200 1048576 \"-\" \"test\"\n"), 0o644)
+		[]byte("1.2.4.4 - - [15/Dec/2026:00:00:00 +0000] \"GET / HTTP/1.1\" 200 1048576 \"-\" \"test\"\n"), 0o644)
 	_ = os.WriteFile(filepath.Join(root, "www/main.example.com/logs/error.log"), []byte("test error line\n"), 0o644)
 	code, out = do(t, h, "GET", "/api/v1/websites/"+id+"/logs?type=error", admin, "")
 	if code != 200 || !strings.Contains(out["data"].(map[string]any)["lines"].(string), "test error") {

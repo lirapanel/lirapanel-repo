@@ -90,6 +90,76 @@ func (a *app) resourceForActor(w http.ResponseWriter, r *http.Request, collectio
 	return res, true
 }
 
+// domainClaimedByOther reports whether domain (or a parent of it)
+// is already a website/alias, mail domain, DNS zone, mailbox or
+// mail-alias domain belonging to an account the actor cannot
+// access. Mailbox/alias/mail-domain creation had no such check, so
+// any tenant could create e.g. info@<another tenant's domain> or a
+// catch-all for it and syncMail would publish it server-wide in
+// Postfix/Dovecot. Unclaimed domains stay allowed (standalone mail
+// domains without a website are a supported flow).
+func (a *app) domainClaimedByOther(actor *User, domain string) bool {
+	domain = strings.ToLower(strings.TrimSpace(domain))
+	claimed := func(claimedDomain, orgID, ownerID string) bool {
+		claimedDomain = strings.ToLower(strings.TrimSpace(claimedDomain))
+		if claimedDomain == "" {
+			return false
+		}
+		if domain != claimedDomain && !strings.HasSuffix(domain, "."+claimedDomain) {
+			return false
+		}
+		return !a.canAccessOwner(actor, orgID, ownerID)
+	}
+	for _, site := range a.store.Websites() {
+		if claimed(site.Domain, site.OrganizationID, site.OwnerID) {
+			return true
+		}
+		for _, al := range site.Aliases {
+			if claimed(al, site.OrganizationID, site.OwnerID) {
+				return true
+			}
+		}
+	}
+	for _, coll := range []string{"mail_domains", "dns_zones"} {
+		for _, res := range a.store.Resources(coll) {
+			d := fieldStr(res, "domain")
+			if d == "" {
+				d = fieldStr(res, "name")
+			}
+			if claimed(d, res.OrganizationID, res.OwnerID) {
+				return true
+			}
+		}
+	}
+	for _, res := range a.store.Resources("mailboxes") {
+		d := fieldStr(res, "domain")
+		if d == "" {
+			addr := fieldStr(res, "email")
+			if addr == "" {
+				addr = fieldStr(res, "address")
+			}
+			if parts := strings.SplitN(addr, "@", 2); len(parts) == 2 {
+				d = parts[1]
+			}
+		}
+		if d != "" && strings.EqualFold(d, domain) &&
+			!a.canAccessOwner(actor, res.OrganizationID, res.OwnerID) {
+			return true
+		}
+	}
+	for _, res := range a.store.Resources("mail_aliases") {
+		src := strings.TrimPrefix(fieldStr(res, "source"), "@")
+		if parts := strings.SplitN(src, "@", 2); len(parts) == 2 {
+			src = parts[1]
+		}
+		if src != "" && strings.EqualFold(src, domain) &&
+			!a.canAccessOwner(actor, res.OrganizationID, res.OwnerID) {
+			return true
+		}
+	}
+	return false
+}
+
 // syncMail rebuilds Postfix/Dovecot config from ALL mailboxes/aliases in
 // state (server-wide config, not per-tenant). Demo mode: records only.
 func (a *app) syncMail(r *http.Request) error {
@@ -186,6 +256,10 @@ func (a *app) handleCreateMailDomain(w http.ResponseWriter, r *http.Request) {
 	}
 	ownerID, ok := a.resolveOwner(w, r, body.OwnerID)
 	if !ok {
+		return
+	}
+	if a.domainClaimedByOther(actor, domain) {
+		writeError(w, r, http.StatusForbidden, "forbidden", "Domain "+domain+" belongs to another account")
 		return
 	}
 	selector := "default"
@@ -321,6 +395,10 @@ func (a *app) handleCreateMailbox(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.quotaCheck(ownerID, "email"); err != nil {
 		writeError(w, r, http.StatusForbidden, "quota_exceeded", err.Error())
+		return
+	}
+	if a.domainClaimedByOther(actor, domain) {
+		writeError(w, r, http.StatusForbidden, "forbidden", "Domain "+domain+" belongs to another account")
 		return
 	}
 	// Auto-create the mail domain (with DKIM) on first mailbox.
@@ -475,6 +553,14 @@ func (a *app) handleCreateMailAlias(w http.ResponseWriter, r *http.Request) {
 	}
 	ownerID, ok := a.resolveOwner(w, r, body.OwnerID)
 	if !ok {
+		return
+	}
+	sourceDomain := strings.TrimPrefix(source, "@")
+	if parts := strings.SplitN(sourceDomain, "@", 2); len(parts) == 2 {
+		sourceDomain = parts[1]
+	}
+	if a.domainClaimedByOther(actor, sourceDomain) {
+		writeError(w, r, http.StatusForbidden, "forbidden", "Domain "+sourceDomain+" belongs to another account")
 		return
 	}
 	rec := a.store.CreateResource("mail_aliases", Resource{

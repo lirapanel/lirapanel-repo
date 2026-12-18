@@ -3,7 +3,7 @@
 // stat strip, search, cards, tables, modals, empty states and toasts.
 // Light/day is the default everywhere; `dark:` variants apply only after
 // the user selects Dark (see theme.ts). No page forces its own theme.
-import { Component, useCallback, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import { StockIcon } from "./stock-icons";
 
 export const card =
@@ -117,8 +117,8 @@ export interface StatItem { label: string; value: string; sub?: string; icon?: s
 export function StatStrip({ items }: { items: StatItem[] }) {
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {items.map((s) => (
-        <div key={s.label} className={`${card} flex items-center gap-3 px-4 py-3.5 shadow-[inset_0_3px_0_#14806f,0_1px_2px_rgba(16,24,40,.05),0_12px_32px_-20px_rgba(16,24,40,.22)] transition duration-150 hover:-translate-y-0.5 hover:shadow-[inset_0_3px_0_#14806f,0_16px_32px_-20px_rgba(16,24,40,.35)] dark:shadow-[inset_0_3px_0_#2dd4bf]`}>
+      {items.map((s, i) => (
+        <div key={`${s.label}-${i}`} className={`${card} flex items-center gap-3 px-4 py-3.5 shadow-[inset_0_3px_0_#14806f,0_1px_2px_rgba(16,24,40,.05),0_12px_32px_-20px_rgba(16,24,40,.22)] transition duration-150 hover:-translate-y-0.5 hover:shadow-[inset_0_3px_0_#14806f,0_16px_32px_-20px_rgba(16,24,40,.35)] dark:shadow-[inset_0_3px_0_#2dd4bf]`}>
           {s.icon && <StockIcon slug={s.icon} size={34} />}
           <div className="min-w-0">
             <div className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-400">{s.label}</div>
@@ -146,11 +146,30 @@ export function SearchInput({ value, onChange, placeholder, width = "w-[240px]" 
 }
 
 /* ---------------- modal / confirm / empty ---------------- */
+let openModals = 0;
+let savedBodyOverflow = "";
 export function Modal({ title, sub, onClose, children, wide = false, hideClose = false }: {
   title: string; sub?: string; onClose: () => void; children: ReactNode; wide?: boolean;
   /** rc20: progress modals that must not be dismissed mid-install. */
   hideClose?: boolean;
 }) {
+  /* Escape closes (unless hideClose: a mid-install progress modal must
+   * not be dismissable), and the page behind must not scroll. A module
+   * counter keeps nested modals from unlocking each other early. */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !hideClose) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    if (openModals === 0) savedBodyOverflow = document.body.style.overflow;
+    openModals += 1;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      openModals = Math.max(0, openModals - 1);
+      if (openModals === 0) document.body.style.overflow = savedBodyOverflow;
+    };
+  }, [hideClose, onClose]);
   return (
     <div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-black/50 p-4 backdrop-blur-[2px]" onClick={onClose}>
       <div className={`${card} modal-in my-auto w-full ${wide ? "max-w-[720px]" : "max-w-[460px]"} p-6`}
@@ -404,18 +423,47 @@ export function AccessCard({ title, icon, url, adminUrl, rows, hint, onClose, st
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState("");
   const visible = rows.filter((r) => r.value);
-  const copy = async (label: string, text: string) => {
-    try { await navigator.clipboard.writeText(text); setCopied(label); window.setTimeout(() => setCopied(""), 1600); }
-    catch { setCopied(""); }
+  /* Only http(s)/relative URLs become links — an API value like
+   * javascript:/data: must never turn into a clickable Open App. */
+  const safeUrl = (u?: string): string => {
+    const v = (u ?? "").trim();
+    if (!v) return "";
+    if (v.startsWith("/") && !v.startsWith("//")) return v;
+    try {
+      const parsed = new URL(v);
+      return parsed.protocol === "http:" || parsed.protocol === "https:" ? v : "";
+    } catch { return ""; }
   };
-  const text = [title, url && `URL: ${url}`, adminUrl && `Admin: ${adminUrl}`,
+  const linkUrl = safeUrl(url);
+  const linkAdminUrl = safeUrl(adminUrl);
+  const copy = async (label: string, text: string) => {
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); ok = true; }
+    } catch { ok = false; }
+    if (!ok) {
+      /* Clipboard API needs a secure context; the panel is often first
+       * opened over plain http on an IP, where copy silently failed. */
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        ok = document.execCommand("copy");
+        ta.remove();
+      } catch { ok = false; }
+    }
+    setCopied(ok ? label : `failed:${label}`);
+    window.setTimeout(() => setCopied(""), 2000);
+  };
+  const text = [title, linkUrl && `URL: ${linkUrl}`, linkAdminUrl && `Admin: ${linkAdminUrl}`,
     ...visible.map((r) => `${r.label}: ${r.value}`), hint && `Note: ${hint}`].filter(Boolean).join("\n");
   const download = () => {
     const blob = new Blob([text + "\n"], { type: "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-access.txt`;
-    a.click(); URL.revokeObjectURL(a.href);
+    document.body.appendChild(a); a.click(); a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
   return (
     <section className="overflow-hidden rounded-2xl bg-emerald-500/[.07] ring-1 ring-emerald-600/25 dark:bg-emerald-400/[.06]">
@@ -439,42 +487,42 @@ export function AccessCard({ title, icon, url, adminUrl, rows, hint, onClose, st
               title="The app is still starting — this unlocks when it responds">
               <Spinner /> Starting… wait
             </button>
-          ) : url && <a className={btnAccent} href={url} target="_blank" rel="noreferrer">Open App ↗</a>}
-          {!starting && adminUrl && adminUrl !== url && <a className={btnPrimary} href={adminUrl} target="_blank" rel="noreferrer">Admin ↗</a>}
+          ) : linkUrl && <a className={btnAccent} href={linkUrl} target="_blank" rel="noreferrer">Open App ↗</a>}
+          {!starting && linkAdminUrl && linkAdminUrl !== linkUrl && <a className={btnPrimary} href={linkAdminUrl} target="_blank" rel="noreferrer">Admin ↗</a>}
           {onClose && <button className={btnGhost} onClick={onClose}>Hide</button>}
         </div>
       </div>
       <div className="px-5 py-2">
-        {url && (
+        {linkUrl && (
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-900/[.05] py-2.5 dark:border-white/[.06]">
             <span className="w-[150px] shrink-0 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">URL</span>
             {starting ? (
-              <span className="min-w-0 flex-1 break-all font-mono text-[13px] font-semibold text-slate-500 dark:text-slate-400">{url}</span>
+              <span className="min-w-0 flex-1 break-all font-mono text-[13px] font-semibold text-slate-500 dark:text-slate-400">{linkUrl}</span>
             ) : (
-              <a className="min-w-0 flex-1 break-all font-mono text-[13px] font-semibold text-pine-700 underline-offset-2 hover:underline dark:text-mint-300" href={url} target="_blank" rel="noreferrer">{url}</a>
+              <a className="min-w-0 flex-1 break-all font-mono text-[13px] font-semibold text-pine-700 underline-offset-2 hover:underline dark:text-mint-300" href={linkUrl} target="_blank" rel="noreferrer">{linkUrl}</a>
             )}
-            <button className={btnGhost} onClick={() => copy("URL", url)}>{copied === "URL" ? "Copied ✓" : "Copy"}</button>
+            <button className={btnGhost} onClick={() => copy("URL", linkUrl)}>{copied === "URL" ? "Copied ✓" : copied === "failed:URL" ? "Copy failed" : "Copy"}</button>
           </div>
         )}
-        {adminUrl && adminUrl !== url && (
+        {linkAdminUrl && linkAdminUrl !== linkUrl && (
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-900/[.05] py-2.5 dark:border-white/[.06]">
             <span className="w-[150px] shrink-0 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Admin URL</span>
-            <a className="min-w-0 flex-1 break-all font-mono text-[13px] font-semibold text-pine-700 underline-offset-2 hover:underline dark:text-mint-300" href={adminUrl} target="_blank" rel="noreferrer">{adminUrl}</a>
-            <button className={btnGhost} onClick={() => copy("Admin URL", adminUrl)}>{copied === "Admin URL" ? "Copied ✓" : "Copy"}</button>
+            <a className="min-w-0 flex-1 break-all font-mono text-[13px] font-semibold text-pine-700 underline-offset-2 hover:underline dark:text-mint-300" href={linkAdminUrl} target="_blank" rel="noreferrer">{linkAdminUrl}</a>
+            <button className={btnGhost} onClick={() => copy("Admin URL", linkAdminUrl)}>{copied === "Admin URL" ? "Copied ✓" : copied === "failed:Admin URL" ? "Copy failed" : "Copy"}</button>
           </div>
         )}
-        {visible.map((r) => (
-          <div key={r.label} className="flex flex-wrap items-center gap-2 border-b border-slate-900/[.05] py-2.5 last:border-0 dark:border-white/[.06]">
+        {visible.map((r, i) => (
+          <div key={`${r.label}-${i}`} className="flex flex-wrap items-center gap-2 border-b border-slate-900/[.05] py-2.5 last:border-0 dark:border-white/[.06]">
             <span className="w-[150px] shrink-0 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{r.label}</span>
             <span className={`min-w-0 flex-1 break-all text-[13.5px] font-semibold ${r.mono || r.secret ? "font-mono" : ""}`}>
-              {r.secret && !shown[r.label] ? "••••••••••••" : r.value}
+              {r.secret && !shown[`${r.label}-${i}`] ? "••••••••••••" : r.value}
             </span>
             {r.secret && (
-              <button className={btnGhost} onClick={() => setShown((s) => ({ ...s, [r.label]: !s[r.label] }))}>
-                {shown[r.label] ? "Hide" : "Show"}
+              <button className={btnGhost} onClick={() => setShown((s) => ({ ...s, [`${r.label}-${i}`]: !s[`${r.label}-${i}`] }))}>
+                {shown[`${r.label}-${i}`] ? "Hide" : "Show"}
               </button>
             )}
-            <button className={btnGhost} onClick={() => copy(r.label, r.value)}>{copied === r.label ? "Copied ✓" : "Copy"}</button>
+            <button className={btnGhost} onClick={() => copy(`${r.label}-${i}`, r.value)}>{copied === `${r.label}-${i}` ? "Copied ✓" : copied === `failed:${r.label}-${i}` ? "Copy failed" : "Copy"}</button>
           </div>
         ))}
       </div>
@@ -482,7 +530,7 @@ export function AccessCard({ title, icon, url, adminUrl, rows, hint, onClose, st
         <p className="mx-5 mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-[13px] font-medium leading-relaxed text-amber-800 ring-1 ring-amber-600/30 dark:text-amber-200">{hint}</p>
       ) : <p className={`px-5 pb-3 ${noteCls}`}>{hint}</p>)}
       <div className="flex flex-wrap gap-2 border-t border-emerald-600/15 px-5 py-3.5">
-        <button className={btnGhost} onClick={() => copy("all", text)}>{copied === "all" ? "Copied ✓" : "Copy all details"}</button>
+        <button className={btnGhost} onClick={() => copy("all", text)}>{copied === "all" ? "Copied ✓" : copied === "failed:all" ? "Copy failed — select the text manually" : "Copy all details"}</button>
         <button className={btnGhost} onClick={download}>⬇ Download credentials</button>
         <span className="ml-auto text-[12px] font-bold text-amber-700 dark:text-amber-300">⚠ Shown once — store in a password manager</span>
       </div>

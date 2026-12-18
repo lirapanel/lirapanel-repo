@@ -222,7 +222,7 @@ export function UserDashboardPage({ demo, role, me, dashboard, loading, error, g
       <div className="mt-3.5 flex flex-wrap gap-1.5 border-t border-slate-900/5 pt-3 dark:border-white/10">
         <a className={btnGhost} href={`${w.ssl ? "https" : "http"}://${w.domain}`} target="_blank" rel="noreferrer">↗ Visit</a>
         <button className={btnGhost} onClick={() => goFiles(w.id)}>Files</button>
-        <button className={btnGhost} onClick={() => go("websites")}>{w.ssl ? "SSL & settings" : "Issue SSL"}</button>
+        <button className={btnGhost} onClick={() => go("websites:ssl")}>{w.ssl ? "SSL & settings" : "Issue SSL"}</button>
         <button className={btnGhost} onClick={() => go("backups")}>Backup</button>
       </div>
     </article>
@@ -250,7 +250,7 @@ export function UserDashboardPage({ demo, role, me, dashboard, loading, error, g
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className={btnPrimary} onClick={() => go("websites")}>+ {tr("common.addWebsite")}</button>
+            <button className={btnPrimary} onClick={() => go("websites:add")}>+ {tr("common.addWebsite")}</button>
             <button className={btnGhost} onClick={() => go("files")}>{tr("nav.files")}</button>
             <button className={btnGhost} onClick={() => go("support")}>{tr("dash.newTicket")}</button>
           </div>
@@ -332,7 +332,7 @@ export function UserDashboardPage({ demo, role, me, dashboard, loading, error, g
             <div className={card}>
               <EmptyState icon="laptop" title="No websites yet"
                 sub="Add your first domain and LiraPanel creates the web root, Nginx vhost and PHP pool. Point the domain's DNS A record at this server first."
-                action={<button className={btnAccent} onClick={() => go("websites")}>+ Add your first website</button>} />
+                action={<button className={btnAccent} onClick={() => go("websites:add")}>+ Add your first website</button>} />
             </div>
           )}
         </section>
@@ -497,7 +497,7 @@ export function UserDashboardPage({ demo, role, me, dashboard, loading, error, g
                     <span className="h-px min-w-0 flex-1 bg-slate-900/10 dark:bg-white/10" aria-hidden />
                   </div>
                   {open && (
-                    <div className="grid min-w-0 grid-cols-2 gap-1 px-3 pb-2 pt-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 xl:py-2">
+                    <div className="grid min-w-0 grid-cols-2 gap-1 px-3 pb-2 pt-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 xl:py-2">
                       {s.tiles.map((t) => (
                         <button key={`${s.id}-${t.label}`} title={`${t.label} — ${t.desc}`}
                           onClick={() => (t.action === "theme" ? toggleTheme() : t.page && go(t.page))}

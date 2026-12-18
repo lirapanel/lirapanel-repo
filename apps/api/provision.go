@@ -270,7 +270,11 @@ server {
         try_files $uri $uri/ /index.php?$query_string;
     }
     location ~ \.php$ {
-        include snippets/fastcgi-php.conf;
+        try_files $fastcgi_script_name =404;
+        fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+        fastcgi_param PATH_INFO $fastcgi_path_info;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
         fastcgi_pass unix:%s;
     }
     location ~ /\.ht { deny all; }
@@ -304,7 +308,7 @@ func (p *Provisioner) reloadNginx(ctx context.Context) error {
 	}
 	// reload-or-restart, not reload: on a fresh install nginx may not
 	// be active yet (first start pending or failed), and plain
-	// `systemctl reload nginx` fails on an inactive unit — which used
+	// `systemctl reload-or-restart nginx` fails on an inactive unit — which used
 	// to fail every website creation with a 502 even though the vhost
 	// itself was valid. reload-or-restart reloads when running and
 	// starts nginx when it is not.
@@ -402,8 +406,7 @@ func (p *Provisioner) CreateWebsiteWithPHP(ctx context.Context, domain, phpVersi
 		rollback()
 		return fmt.Errorf("creating nginx enabled dir %s failed, rolled back: %w", p.cfg.NginxEnabled, err)
 	}
-	_ = os.Remove(enabled)
-	if err := os.Symlink(avail, enabled); err != nil {
+	if err := enableVhost127(avail, enabled); err != nil {
 		// Filesystems without symlink support in tests: copy instead.
 		if err2 := writeFileAtomic(enabled, []byte(vhostContent), 0o644); err2 != nil {
 			rollback()
@@ -454,7 +457,7 @@ func (p *Provisioner) SetWebsiteSuspended(ctx context.Context, domain string, su
 		return rollback(err)
 	}
 	if _, err := os.Lstat(enabled); os.IsNotExist(err) {
-		_ = os.Symlink(avail, enabled)
+		_ = enableVhost127(avail, enabled)
 	}
 	if err := p.reloadNginx(ctx); err != nil {
 		return rollback(fmt.Errorf("website suspend/activate failed and was rolled back: %w", err))
@@ -584,11 +587,11 @@ func (p *Provisioner) IssueSSL(ctx context.Context, domain, email string) (strin
 		return "", err
 	}
 	out, err := p.run(ctx, "", p.cfg.CertbotBin, "--nginx", "-d", domain, "-d", "www."+domain,
-		"--non-interactive", "--agree-tos", "-m", email, "--redirect")
+		"--non-interactive", "--agree-tos", "-m", email, "--redirect","--cert-name",domain,"--deploy-hook","/etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx")
 	if err != nil {
 		// www may not resolve; retry apex only.
 		out2, err2 := p.run(ctx, "", p.cfg.CertbotBin, "--nginx", "-d", domain,
-			"--non-interactive", "--agree-tos", "-m", email, "--redirect")
+			"--non-interactive", "--agree-tos", "-m", email, "--redirect","--cert-name",domain,"--deploy-hook","/etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx")
 		if err2 != nil {
 			return out + out2, fmt.Errorf("certbot failed: %w", err2)
 		}
@@ -954,8 +957,12 @@ func (p *Provisioner) resolveInDocRoot(domain, rel string) (string, error) {
 	if !validDomain(domain) {
 		return "", fmt.Errorf("invalid domain")
 	}
-	if strings.Contains(rel, "..") {
-		return "", fmt.Errorf("path outside website root")
+	// Reject ".." as a path segment only: a legit file named
+	// "archive..2026.txt" or "my..notes" must stay usable.
+	for _, seg := range strings.Split(rel, "/") {
+		if seg == ".." {
+			return "", fmt.Errorf("path outside website root")
+		}
 	}
 	root := filepath.Clean(p.docRoot(domain))
 	rel = strings.TrimPrefix(filepath.Clean("/"+rel), "/")

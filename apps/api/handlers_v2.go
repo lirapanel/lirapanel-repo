@@ -7,6 +7,7 @@ package main
 // on a real system.
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -326,18 +327,30 @@ func (a *app) handleSaveFileContent(w http.ResponseWriter, r *http.Request) {
 		Path    string `json:"path"`
 		Content string `json:"content"`
 	}
-	dec := http.MaxBytesReader(w, r.Body, 4*1024*1024)
-	_ = dec
-	if !decodeJSON(w, r, &body) {
+	// decodeJSON caps bodies at 1 MiB, but the editor GET allows
+	// files up to 2 MiB — saving such a file always failed. Decode
+	// with headroom for JSON escaping and cap the content itself.
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024*1024))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
+		writeError(w, r, http.StatusBadRequest, "bad_request", "Invalid JSON body: "+err.Error())
 		return
 	}
-	if body.Path == "" {
+	if body.Path == "" || cleanRel(body.Path) == "" {
 		writeError(w, r, http.StatusBadRequest, "validation", "path is required")
+		return
+	}
+	if len(body.Content) > 2*1024*1024 {
+		writeError(w, r, http.StatusBadRequest, "too_large", "File is larger than 2 MB — upload it instead of editing")
 		return
 	}
 	target, err := a.prov.resolveInDocRoot(web.Domain, body.Path)
 	if err != nil {
 		writeError(w, r, http.StatusBadRequest, "file_error", err.Error())
+		return
+	}
+	if info, statErr := os.Stat(target); statErr == nil && info.IsDir() {
+		writeError(w, r, http.StatusBadRequest, "validation", "path is a folder, not a file")
 		return
 	}
 	if err := writeFileAtomic(target, []byte(body.Content), 0o644); err != nil {
@@ -369,7 +382,7 @@ func (a *app) handleUploadFile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 	name := filepath.Base(header.Filename)
-	if name == "." || name == "/" || name == "" {
+	if name == "." || name == ".." || name == "/" || name == "" {
 		writeError(w, r, http.StatusBadRequest, "upload_error", "Invalid file name")
 		return
 	}

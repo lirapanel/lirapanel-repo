@@ -6,7 +6,7 @@
 // time, or change the defaults here. See README "Renaming" for the full
 // procedure (docs, module paths, domains).
 //
-// Version rule (v1.2.3): every version label in the panel comes from
+// Version rule (v1.2.4): every version label in the panel comes from
 // here or from the API's panel_version (GET /api/v1/branding and
 // GET /api/v1/system/versions, both backed by the API `version`
 // constant). Never hard-code a version string in a page — use
@@ -22,24 +22,27 @@ export const brand = {
   // or login branding. Edition stays available for Settings/About.
   subtitle: "Web Control",
   edition: "Community",
-  version: "1.2.3",
+  version: "1.2.7",
   milestone: "Stable release",
 };
 
-/** Accept an API-reported panel version ("1.2.3", "v1.2.3") only when
+/** Accept an API-reported panel version ("1.2.7", "v1.2.7") only when
  *  it is a plain x.y.z release; anything else (missing, "not
  *  reported", a dev build string) falls back to brand.version so the
  *  UI always shows one consistent version. */
+let runtimePanelVersion = brand.version;
 export function normalizePanelVersion(raw: unknown): string {
   const s = typeof raw === "string" ? raw.trim().replace(/^v/i, "") : "";
-  return /^\d+\.\d+\.\d+$/.test(s) ? s : brand.version;
+  /* Fall back to the API-reported runtime version (not the build-time
+   * constant) so a page whose endpoint omits panel_version cannot
+   * disagree with the sidebar/footer on an older/newer API. */
+  return /^\d+\.\d+\.\d+$/.test(s) ? s : runtimePanelVersion;
 }
 
 /* The API-reported panel version, once branding has loaded. Pages that
  * render a version label outside App's panelVersion state (Servers,
  * Platform & Security header) must read this — never brand.version
  * directly — or an older/newer API would show two versions at once. */
-let runtimePanelVersion = brand.version;
 export function setRuntimePanelVersion(raw: unknown): string {
   runtimePanelVersion = normalizePanelVersion(raw);
   return runtimePanelVersion;

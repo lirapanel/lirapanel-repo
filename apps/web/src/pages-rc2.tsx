@@ -245,8 +245,8 @@ export function DashboardTiles({ go, dark, toggleTheme }: {
   const total = TILE_SECTIONS.reduce((n, s) => n + s.tiles.length, 0);
   const shown = sections.reduce((n, s) => n + s.tiles.length, 0);
 
-  // rc16 dashboard (Salman): exactly 7 tiles per row on desktop (xl+),
-  // 5 / 4 / 3 / 2 on smaller screens. No left category label column —
+  // rc16 dashboard (Salman): exactly 7 tiles per row on desktop (lg+,
+  // incl. 1024px laptops), 4 / 3 / 2 on smaller screens. No left category label column —
   // all categories inside ONE box, each separated by a thin divider
   // line with a small category title on the line, tiles full width.
   return (
@@ -295,7 +295,7 @@ export function DashboardTiles({ go, dark, toggleTheme }: {
                   <span className="h-px min-w-0 flex-1 bg-slate-900/10 dark:bg-white/10" aria-hidden />
                 </div>
                 {open && (
-                  <div className="grid min-w-0 grid-cols-2 gap-1 px-3 pb-2 pt-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 xl:py-2">
+                  <div className="grid min-w-0 grid-cols-2 gap-1 px-3 pb-2 pt-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 xl:py-2">
                     {s.tiles.map((t) => (
                       <button key={`${s.id}-${t.label}`} title={`${t.label} — ${t.desc}`}
                         onClick={() => (t.action === "theme" ? toggleTheme() : t.page && go(t.page))}

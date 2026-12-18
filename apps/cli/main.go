@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const version = "1.2.3"
+const version = "1.2.7"
 
 // getenv reads LIRAPANEL_* first and falls back to the pre-rename
 // VELOPANEL_* name (rc2 rename compatibility).

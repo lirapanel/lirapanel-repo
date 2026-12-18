@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package main
 
-// A2Z backend regression tests (v1.2.3 local simulated run): bugs
+// A2Z backend regression tests (v1.2.4 local simulated run): bugs
 // found by driving the real API process with stubbed system binaries.
 //
 //  1. Website creation ignored the selected PHP version (pool/service

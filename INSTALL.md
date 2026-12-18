@@ -5,25 +5,28 @@ fresh server.
 
 ## Requirements
 
-- Fresh server or VPS with root SSH access, running one of the supported operating systems below.
-
-| Operating system | Status |
-| --- | --- |
-| Ubuntu 22.04 | Supported |
-| Ubuntu 24.04 | Supported |
-| Ubuntu 26.04 | Supported |
-| Debian 11 | Supported |
-| Debian 12 | Supported |
-| Debian 13 | Supported |
-| AlmaLinux 8 | Supported |
-| AlmaLinux 9 | Supported |
-| CentOS 8 | Supported |
-| CentOS Stream 9 | Supported |
-
+- Fresh server or VPS with root SSH access — Ubuntu 22.04/24.04/26.04,
+  Debian 11/12/13, AlmaLinux 8/9, CentOS 8 and CentOS Stream 9 are all
+  **Supported**
 - A domain/hostname pointed at the server (recommended for HTTPS)
 - Open ports: **2087** (admin), **2083** (user/reseller), 80/443 (websites),
   plus 25/587/993 if you run email
 - Enough disk for websites, email and backups
+
+## Supported operating systems
+
+| Operating System | Status |
+|---|---|
+| Ubuntu 24.04 | Supported |
+| Ubuntu 22.04 | Supported |
+| Ubuntu 26.04 | Supported |
+| Debian 12 | Supported |
+| Debian 13 | Supported |
+| Debian 11 | Supported |
+| AlmaLinux 9 | Supported |
+| AlmaLinux 8 | Supported |
+| CentOS Stream 9 | Supported |
+| CentOS 8 | Supported |
 
 ## Install command
 
@@ -69,6 +72,6 @@ Back up first, then use the panel upgrade option or re-run the installer
 with the upgrade option for your release. Check
 [Releases](https://github.com/lirapanel/lirapanel-repo/releases) for notes.
 
-## Further guidance
+## Status
 
-See `docs/OS-SUPPORT.md` for platform details and `docs/INSTALL-VPS.md` for the full VPS installation guide.
+LiraPanel v1.2.7 — Ubuntu, Debian, AlmaLinux and CentOS are all **Supported**.

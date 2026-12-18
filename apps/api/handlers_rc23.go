@@ -272,12 +272,12 @@ var rc23Certbot = func(ctx context.Context, a *app, host string) error {
 	if a.prov == nil {
 		return fmt.Errorf("demo mode")
 	}
-	if err := os.MkdirAll(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"), 0o755); err != nil {
+	if err := func() error { e:=os.MkdirAll(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"), 0o755); chmodDirs127(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge")); return e }(); err != nil {
 		return err
 	}
 	email := a.store.Setting("panel_ssl_email")
 	args := []string{"certonly", "--webroot", "-w", acmeWebroot(), "-d", host,
-		"--non-interactive", "--agree-tos", "--keep-until-expiring"}
+		"--non-interactive", "--agree-tos", "--keep-until-expiring","--cert-name",host,"--deploy-hook","/etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx"}
 	if email != "" {
 		args = append(args, "-m", email)
 	} else {

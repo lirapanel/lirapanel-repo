@@ -370,7 +370,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   thead th { position: static !important; }
 }
 
-/* v1.2.3 deep-link section targeting: anchored sections clear the
+/* v1.2.4 deep-link section targeting: anchored sections clear the
  * sticky header, and the targeted section flashes once so the user
  * can see exactly where a feature tile / Ctrl+K entry landed. */
 [data-section] { scroll-margin-top: 84px; border-radius: 16px; }

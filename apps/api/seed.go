@@ -27,9 +27,9 @@ func seedStore() *memoryStore {
 		mkUser("usr_customer", "org_acme", "customer@lirapanel.local", "Demo Customer", RoleCustomer),
 	}
 	s.servers = []Server{
-		{ID: "srv_fra1", OrganizationID: "org_demo", Name: "fra-web-01", Hostname: "fra-web-01.demo.lirapanel.local", IP: "203.0.113.10", OS: "Ubuntu 24.04 LTS", Region: "Frankfurt (demo)", Status: "online", AgentVersion: "0.1.0", CPUPercent: 34, MemoryPercent: 58, DiskPercent: 47, UptimeSeconds: 864000, CreatedAt: now, UpdatedAt: now},
-		{ID: "srv_lon1", OrganizationID: "org_demo", Name: "lon-web-02", Hostname: "lon-web-02.demo.lirapanel.local", IP: "203.0.113.11", OS: "Debian 12", Region: "London (demo)", Status: "online", AgentVersion: "0.1.0", CPUPercent: 61, MemoryPercent: 72, DiskPercent: 63, UptimeSeconds: 432000, CreatedAt: now, UpdatedAt: now},
-		{ID: "srv_sgp1", OrganizationID: "org_acme", Name: "sgp-app-01", Hostname: "sgp-app-01.demo.lirapanel.local", IP: "203.0.113.12", OS: "AlmaLinux 9", Region: "Singapore (demo)", Status: "maintenance", AgentVersion: "0.1.0", CPUPercent: 12, MemoryPercent: 29, DiskPercent: 81, UptimeSeconds: 172800, CreatedAt: now, UpdatedAt: now},
+		{ID: "srv_fra1", OrganizationID: "org_demo", Name: "fra-web-01", Hostname: "fra-web-01.demo.lirapanel.local", IP: "203.0.113.10", OS: "Ubuntu 24.04 LTS", Region: "Frankfurt (demo)", Status: "online", AgentVersion: version, CPUPercent: 34, MemoryPercent: 58, DiskPercent: 47, UptimeSeconds: 864000, CreatedAt: now, UpdatedAt: now},
+		{ID: "srv_lon1", OrganizationID: "org_demo", Name: "lon-web-02", Hostname: "lon-web-02.demo.lirapanel.local", IP: "203.0.113.11", OS: "Debian 12", Region: "London (demo)", Status: "online", AgentVersion: version, CPUPercent: 61, MemoryPercent: 72, DiskPercent: 63, UptimeSeconds: 432000, CreatedAt: now, UpdatedAt: now},
+		{ID: "srv_sgp1", OrganizationID: "org_acme", Name: "sgp-app-01", Hostname: "sgp-app-01.demo.lirapanel.local", IP: "203.0.113.12", OS: "AlmaLinux 9", Region: "Singapore (demo)", Status: "maintenance", AgentVersion: version, CPUPercent: 12, MemoryPercent: 29, DiskPercent: 81, UptimeSeconds: 172800, CreatedAt: now, UpdatedAt: now},
 	}
 	s.websites = []Website{
 		{ID: "web_1", OrganizationID: "org_demo", OwnerID: "usr_reseller", Kind: "primary", ServerID: "srv_fra1", Domain: "demo-shop.example.com", DocumentRoot: "/var/www/demo-shop.example.com/public_html", PHPVersion: "8.3", Status: "active", SSL: true, DiskMB: 1240, CreatedAt: now, UpdatedAt: now},

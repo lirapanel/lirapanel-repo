@@ -260,6 +260,11 @@ func composeIndent(line string) int {
 }
 
 func yamlQuote(v string) string {
+	// Docker Compose interpolates $VAR/${VAR} in compose values even
+	// inside YAML double quotes; $$ is its escape for a literal $.
+	// Without this a pasted password like Pa$HOMEword is silently
+	// rewritten by Compose and the shown credential does not work.
+	v = strings.ReplaceAll(v, "$", "$$")
 	return `"` + strings.ReplaceAll(strings.ReplaceAll(v, `\`, `\\`), `"`, `\"`) + `"`
 }
 

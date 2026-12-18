@@ -3,6 +3,7 @@ package main
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"sort"
 	"strconv"
@@ -388,11 +389,9 @@ func (a *app) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, "validation", "server_id does not exist or is not accessible")
 		return
 	}
-	for _, existing := range a.store.Websites() {
-		if existing.Domain == body.Domain {
-			writeError(w, r, http.StatusConflict, "conflict", "Website "+body.Domain+" already exists in the panel")
-			return
-		}
+	if conflictWith, conflict := a.websiteNameConflict(body.Domain, true); conflict {
+		writeError(w, r, http.StatusConflict, "conflict", "Website "+body.Domain+" already exists in the panel (website/alias of "+conflictWith+")")
+		return
 	}
 	body.PHPVersion = strings.TrimSpace(body.PHPVersion)
 	if body.PHPVersion == "" {
@@ -409,7 +408,7 @@ func (a *app) handleCreateWebsite(w http.ResponseWriter, r *http.Request) {
 	// A non-default version must actually be installed, exactly like
 	// the PHP-version switch endpoint. The default version is always
 	// allowed: on a --without-php / fresh install the site is created
-	// on the shared socket instead of failing (v1.2.3 regression).
+	// on the shared socket instead of failing (v1.2.4 regression).
 	if a.prov != nil && body.PHPVersion != a.prov.defaultPHPVersion() &&
 		!a.prov.phpVersionInstalled(body.PHPVersion) {
 		writeError(w, r, http.StatusConflict, "php_not_installed",
@@ -477,7 +476,66 @@ func (a *app) handlePatchWebsite(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	updated, _ := a.store.UpdateWebsite(web.ID, patch)
+	// Allowlist, never mass-assign the raw body: UpdateWebsite also
+	// honours owner_id/status/ssl/php_version/ip_*, so passing the
+	// body through let any owner transfer their site to another
+	// account, fake SSL/active status, or store a php_version like
+	// "../../etc" that later flows into PHP-FPM pool paths.
+	// php_version/aliases/phpinfo have dedicated endpoints that
+	// re-provision the vhost; a record-only patch would desync.
+	actor := userFrom(r.Context())
+	clean := map[string]any{}
+	for k, v := range patch {
+		switch k {
+		case "php_version", "aliases", "phpinfo", "wordpress",
+			"disk_mb", "php_memory_mb", "php_upload_mb", "php_post_mb",
+			"php_max_execution_seconds", "php_max_input_seconds":
+			writeError(w, r, http.StatusBadRequest, "validation",
+				k+" cannot be patched directly; use the website's dedicated settings endpoint so the server config stays in sync")
+			return
+		case "status", "ssl", "owner_id", "ip_address", "ip_id":
+			if actor.Role != RoleSuperAdmin {
+				writeError(w, r, http.StatusForbidden, "forbidden",
+					"Only an admin can change a website's "+k)
+				return
+			}
+			clean[k] = v
+		default:
+			writeError(w, r, http.StatusBadRequest, "validation", "Unknown website field: "+k)
+			return
+		}
+	}
+	if v, present := clean["status"]; present {
+		if st, isStr := v.(string); !isStr || (st != "active" && st != "suspended") {
+			writeError(w, r, http.StatusBadRequest, "validation", "status must be active or suspended")
+			return
+		}
+	}
+	if v, present := clean["ssl"]; present {
+		if _, isBool := v.(bool); !isBool {
+			writeError(w, r, http.StatusBadRequest, "validation", "ssl must be a boolean")
+			return
+		}
+	}
+	if v, present := clean["owner_id"]; present {
+		ownerID, isStr := v.(string)
+		if !isStr {
+			writeError(w, r, http.StatusBadRequest, "validation", "owner_id must be a user id")
+			return
+		}
+		if _, exists := a.store.UserByID(ownerID); !exists {
+			writeError(w, r, http.StatusBadRequest, "validation", "owner_id user does not exist")
+			return
+		}
+	}
+	if v, present := clean["ip_address"]; present {
+		ip, isStr := v.(string)
+		if !isStr || (ip != "" && net.ParseIP(ip) == nil) {
+			writeError(w, r, http.StatusBadRequest, "validation", "ip_address must be a valid IP address")
+			return
+		}
+	}
+	updated, _ := a.store.UpdateWebsite(web.ID, clean)
 	writeJSON(w, http.StatusOK, map[string]any{"data": updated})
 }
 

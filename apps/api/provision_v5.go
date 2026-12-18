@@ -645,8 +645,7 @@ func (p *Provisioner) installGhost(ctx context.Context, domain string) (string, 
 	// never linked it, so the domain kept serving the PHP docroot).
 	_ = os.MkdirAll(p.cfg.NginxEnabled, 0o755)
 	enabled := filepath.Join(p.cfg.NginxEnabled, p.vhostName(domain))
-	_ = os.Remove(enabled)
-	if err := os.Symlink(vpath, enabled); err != nil {
+	if err := enableVhost127(vpath, enabled); err != nil {
 		return "", fmt.Errorf("enable Ghost vhost: %w", err)
 	}
 	if !p.cfg.SkipServiceOps {

@@ -138,7 +138,71 @@ const panelCSP = "default-src 'self'; script-src 'self'; " +
 	"font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; " +
 	"frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 
-func setSecurityHeaders(w http.ResponseWriter, r *http.Request) {
+// requestHostName returns the bare hostname of a request: lower-case,
+// port stripped, trailing dot stripped, IPv6 brackets removed.
+func requestHostName(host string) string {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
+	return strings.TrimSuffix(host, ".")
+}
+
+// panelHSTSValue decides the Strict-Transport-Security header for a
+// panel response ("" = send no HSTS header at all).
+//
+// HSTS is host-scoped across ALL ports and makes certificate errors
+// non-bypassable. Sending it from the self-signed https://hostname:2087
+// fallback (or before Let's Encrypt is verified) therefore locks the
+// admin out of the very page needed to fix SSL: the browser shows a
+// hard error with no "Proceed" option. So HSTS is sent ONLY when all
+// of these hold:
+//
+//   - panel_https=1, which is set only after a Let's Encrypt cert for
+//     panel_hostname was issued and the HTTPS vhost switched on
+//     (handlePanelSSLRC6, or the installer via LIRA_PANEL_HTTPS=1);
+//   - the request Host is exactly panel_hostname (port stripped, so
+//     hostname:2087/:2083/:443 all match, the server IP and any other
+//     name never do);
+//   - the request arrived over HTTPS, directly (r.TLS) or through the
+//     panel nginx vhosts, which overwrite X-Forwarded-Proto with
+//     $scheme (a spoofed header can at most make us emit the header we
+//     would emit anyway once panel_https=1; unverified stays gated).
+//
+// No includeSubDomains/preload: subdomains of the panel hostname are
+// not the panel's to force to HTTPS.
+//
+// When the host matches but HTTPS is NOT verified, "max-age=0" asks
+// the browser to drop any stale policy for this hostname. Browsers
+// ignore STS received over plain HTTP or over a connection with
+// certificate errors (RFC 6797), so this cannot rescue an already
+// poisoned browser — prevention above is the real fix — but it does
+// clear the policy when delivered over a still-valid certificate
+// after panel HTTPS was turned off / the hostname changed back.
+func (a *app) panelHSTSValue(r *http.Request) string {
+	if a == nil || a.store == nil || r == nil {
+		return ""
+	}
+	panelHost := requestHostName(a.store.Setting("panel_hostname"))
+	if panelHost == "" || !validDomain(panelHost) {
+		return ""
+	}
+	if requestHostName(r.Host) != panelHost {
+		return ""
+	}
+	https := r.TLS != nil ||
+		strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+	if !https {
+		return ""
+	}
+	if a.store.Setting("panel_https") == "1" {
+		return "max-age=31536000"
+	}
+	return "max-age=0"
+}
+
+func (a *app) setSecurityHeaders(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Security-Policy", panelCSP)
 	h.Set("X-Content-Type-Options", "nosniff")
@@ -148,8 +212,13 @@ func setSecurityHeaders(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	// CSRF note header: bearer-token API, see file comment.
 	h.Set("X-LiraPanel-CSRF", "bearer-token-api; cookie requests need X-Requested-With")
-	if r.TLS != nil {
-		h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+	if v := a.panelHSTSValue(r); v != "" {
+		h.Set("Strict-Transport-Security", v)
+	} else {
+		// Never let an upstream/default HSTS survive on a response we
+		// decided must not carry one (self-signed :2087/:2083, IP,
+		// unverified hostname).
+		h.Del("Strict-Transport-Security")
 	}
 }
 
@@ -167,7 +236,7 @@ func isMutating(method string) bool {
 func (a *app) v9Middleware(next http.Handler) http.Handler {
 	st := a.v9state()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		setSecurityHeaders(w, r)
+		a.setSecurityHeaders(w, r)
 		path := r.URL.Path
 
 		// Rate limiting (health checks exempt).

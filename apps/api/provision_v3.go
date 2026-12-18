@@ -129,7 +129,11 @@ server {
         try_files $uri $uri/ /index.php?$query_string;
     }
     location ~ \.php$ {
-        include snippets/fastcgi-php.conf;
+        try_files $fastcgi_script_name =404;
+        fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+        fastcgi_param PATH_INFO $fastcgi_path_info;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
         fastcgi_pass unix:%s;
     }
     location ~ /\.ht { deny all; }
@@ -251,8 +255,7 @@ func (p *Provisioner) ApplySite(ctx context.Context, domain string, o SiteOpts) 
 		rollback()
 		return fmt.Errorf("creating nginx enabled dir %s failed, rolled back: %w", p.cfg.NginxEnabled, err)
 	}
-	_ = os.Remove(enabled)
-	if err := os.Symlink(avail, enabled); err != nil {
+	if err := enableVhost127(avail, enabled); err != nil {
 		if err2 := writeFileAtomic(enabled, []byte(vhostContent), 0o644); err2 != nil {
 			rollback()
 			return fmt.Errorf("enabling nginx vhost %s failed, rolled back: %w", enabled, err2)
@@ -501,8 +504,7 @@ func (p *Provisioner) SetPanelHostname(ctx context.Context, hostname string) err
 		return err
 	}
 	_ = os.MkdirAll(p.cfg.NginxEnabled, 0o755)
-	_ = os.Remove(enabled)
-	if err := os.Symlink(avail, enabled); err != nil {
+	if err := enableVhost127(avail, enabled); err != nil {
 		_ = writeFileAtomic(enabled, []byte(p.panelVhost(hostname)), 0o644)
 	}
 	if err := p.reloadNginx(ctx); err != nil {

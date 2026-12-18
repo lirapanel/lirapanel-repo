@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package main
 
-// v1.2.3 regression tests: POST /api/v1/websites returned 502 on a
+// v1.2.4 regression tests: POST /api/v1/websites returned 502 on a
 // fresh manual install. Root causes covered here:
 //  1. nginx not yet active (fresh install / failed first start):
-//     `systemctl reload nginx` fails on an inactive unit, so every
+//     `systemctl reload-or-restart nginx` fails on an inactive unit, so every
 //     website create failed. Provisioning must reload-or-restart.
 //  2. PHP-FPM pool dir configured but missing (PHP not installed /
 //     placeholder env from --without-php): creation must fall back

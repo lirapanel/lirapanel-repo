@@ -199,6 +199,67 @@ func (a *app) handleSearchRC14(w http.ResponseWriter, r *http.Request) {
 					"Docker stack · "+fieldStr(res, "status"), "docker")
 			}
 		}
+		// Search originally covered only websites/databases/
+		// mailboxes/DNS/tickets/accounts/docker — FTP accounts, cron
+		// jobs, mail domains/aliases, installed apps, backups and
+		// servers existed in the panel but were unfindable via API
+		// search. All scoped exactly like the collections above.
+		for _, res := range rc14ScopedResources(a, actor, "ftp_accounts") {
+			name := fieldStr(res, "username")
+			if rc14Match(q, name, fieldStr(res, "domain"), fieldStr(res, "status")) {
+				add("ftp_account", res.ID, name, "FTP account", "ftp")
+			}
+		}
+		for _, res := range rc14ScopedResources(a, actor, "cron_jobs") {
+			cmd := fieldStr(res, "command")
+			if rc14Match(q, cmd, fieldStr(res, "schedule")) {
+				add("cron_job", res.ID, cmd, "Cron · "+fieldStr(res, "schedule"), "cron")
+			}
+		}
+		for _, res := range rc14ScopedResources(a, actor, "mail_domains") {
+			name := fieldStr(res, "domain")
+			if rc14Match(q, name, fieldStr(res, "status")) {
+				add("mail_domain", res.ID, name, "Mail domain · "+fieldStr(res, "status"), "email")
+			}
+		}
+		for _, res := range rc14ScopedResources(a, actor, "mail_aliases") {
+			src := fieldStr(res, "source")
+			if rc14Match(q, src, fieldStr(res, "destination"), fieldStr(res, "kind")) {
+				add("mail_alias", res.ID, src,
+					"Mail "+fieldStr(res, "kind")+" · "+fieldStr(res, "destination"), "email")
+			}
+		}
+		for _, res := range rc14ScopedResources(a, actor, "installed_apps") {
+			name := fieldStr(res, "app_name")
+			if name == "" {
+				name = fieldStr(res, "app")
+			}
+			if rc14Match(q, name, fieldStr(res, "app"), fieldStr(res, "domain"), fieldStr(res, "status")) {
+				add("installed_app", res.ID, name,
+					"Application · "+fieldStr(res, "domain"), "applications")
+			}
+		}
+		for _, res := range rc14ScopedResources(a, actor, "backups") {
+			target := fieldStr(res, "target")
+			if target == "" {
+				target = fieldStr(res, "name")
+			}
+			if rc14Match(q, target, fieldStr(res, "kind"), fieldStr(res, "status")) {
+				add("backup", res.ID, target, "Backup · "+fieldStr(res, "status"), "backups")
+			}
+		}
+		// Servers are admin/reseller territory, like accounts.
+		if actor.Role == RoleSuperAdmin || actor.Role == RoleReseller {
+			for _, srv := range a.store.Servers() {
+				if !canAccessOrg(actor, srv.OrganizationID) {
+					continue
+				}
+				if rc14Match(q, srv.Name, srv.Hostname, srv.IP, srv.OS, srv.Status) {
+					add("server", srv.ID, srv.Name,
+						"Server · "+srv.Hostname+" · "+srv.Status, "servers")
+				}
+			}
+		}
 		sort.SliceStable(results, func(i, j int) bool {
 			if results[i].rank != results[j].rank {
 				return results[i].rank < results[j].rank

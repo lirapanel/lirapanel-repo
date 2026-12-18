@@ -77,7 +77,7 @@ export function V7Page({ demo, initialTab = "" }: { demo: boolean; initialTab?: 
   }, [initialTab]);
   const selectTab = (id: string) => {
     setTab(id);
-    window.history.replaceState(null, "", `#api/${id}`);
+    window.history.pushState(null, "", `#api/${id}`); window.dispatchEvent(new HashChangeEvent("hashchange"));
   };
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState("");

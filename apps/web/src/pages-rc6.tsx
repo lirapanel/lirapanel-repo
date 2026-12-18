@@ -482,9 +482,9 @@ export function WebsiteAccessPanel({ access, wordpress, title, go, goFiles, webs
         {allText && <CopyBtn text={allText} label="Copy all access details" />}
         {goFiles && websiteId && <button type="button" className={btnGhost} onClick={() => goFiles(websiteId)}>File Manager</button>}
         {go && <button type="button" className={btnGhost} onClick={() => go("ftp")}>FTP accounts</button>}
-        {go && <button type="button" className={btnGhost} onClick={() => go("databases")}>Databases / phpMyAdmin</button>}
-        {go && <button type="button" className={btnGhost} onClick={() => go("dns")}>DNS records</button>}
-        {go && <button type="button" className={btnGhost} onClick={() => go("email")}>Email / Webmail</button>}
+        {go && <button type="button" className={btnGhost} onClick={() => go("databases:all")}>Databases / phpMyAdmin</button>}
+        {go && <button type="button" className={btnGhost} onClick={() => go("dns:records")}>DNS records</button>}
+        {go && <button type="button" className={btnGhost} onClick={() => go("email:accounts")}>Email / Webmail</button>}
         {onDone && <button type="button" className={btnPrimary} onClick={onDone}>{doneLabel}</button>}
       </div>
       <p className={noteCls}>
@@ -1258,15 +1258,20 @@ export function FirstLoginSecurityPrompt({ me, demo, go, onEmailChanged }: {
   const [newEmail, setNewEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  /* After the email is fixed the trigger flags clear and this component
+   * would unmount instantly — taking the success message and the
+   * password/2FA next steps with it. Keep it up until dismissed. */
+  const [emailDone, setEmailDone] = useState(false);
 
   // A different account signing in (same tab) gets its own prompt state.
   useEffect(() => {
     try { setDismissed(sessionStorage.getItem(dismissKey) === "1"); } catch { setDismissed(false); }
     setModalOpen(true);
     setMsg(null);
+    setEmailDone(false);
   }, [dismissKey]);
 
-  if (!triggered || dismissed) return null;
+  if ((!triggered && !emailDone) || dismissed) return null;
 
   const reasons: string[] = [
     ...(defaultEmail ? [`You are signed in with the default admin email admin@example.com — anyone who knows the installer defaults will try it first.`] : []),
@@ -1292,6 +1297,7 @@ export function FirstLoginSecurityPrompt({ me, demo, go, onEmailChanged }: {
     setBusy(true); setMsg(null);
     try {
       await changeLoginEmail(me.id, value);
+      setEmailDone(true);
       onEmailChanged?.(value);
       setMsg({ kind: "ok", text: `Login email changed to ${value}. Use it next time you sign in. Now change the password and enable 2FA below.` });
       setNewEmail("");
@@ -1309,12 +1315,12 @@ export function FirstLoginSecurityPrompt({ me, demo, go, onEmailChanged }: {
       <li className="flex flex-wrap items-center gap-2">
         <StockIcon slug="locked" size={24} />
         <span className="min-w-0 flex-1"><b>2. Change password</b> — use a long, unique password{mustPassword ? " (required for this account)" : ""}.</span>
-        <button type="button" className={btnGhost} onClick={() => goAndClose("settings")}>Change password →</button>
+        <button type="button" className={btnGhost} onClick={() => goAndClose("settings:general")}>Change password →</button>
       </li>
       <li className="flex flex-wrap items-center gap-2">
         <StockIcon slug="key" size={24} />
         <span className="min-w-0 flex-1"><b>3. Enable two-factor authentication (2FA)</b> — a code from your phone in addition to the password.</span>
-        <button type="button" className={btnGhost} onClick={() => goAndClose("security")}>Enable 2FA →</button>
+        <button type="button" className={btnGhost} onClick={() => goAndClose("security:2fa")}>Enable 2FA →</button>
       </li>
     </ul>
   );
@@ -1325,12 +1331,12 @@ export function FirstLoginSecurityPrompt({ me, demo, go, onEmailChanged }: {
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 rounded-2xl bg-amber-500/10 px-4 py-3 ring-1 ring-amber-600/35">
           <StockIcon slug="shield" size={32} />
           <p className="min-w-0 flex-1 text-[13.5px] leading-relaxed text-amber-900 dark:text-amber-100">
-            <b>Secure your admin account.</b> {reasons[0]}
+            <b>Secure your admin account.</b> {reasons[0] ?? "Login email updated — now change the password and enable 2FA."}
           </p>
           <span className="flex flex-wrap gap-2">
             <button type="button" className={btnPrimary} onClick={() => setModalOpen(true)}>Secure account</button>
-            <button type="button" className={btnGhost} onClick={() => go("settings")}>Change email / password</button>
-            <button type="button" className={btnGhost} onClick={() => go("security")}>Enable 2FA</button>
+            <button type="button" className={btnGhost} onClick={() => go("settings:general")}>Change email / password</button>
+            <button type="button" className={btnGhost} onClick={() => go("security:2fa")}>Enable 2FA</button>
             <button type="button" className={btnGhost} onClick={dismiss} title="Hide for this session only — it returns at your next login until fixed">
               Remind me next login
             </button>

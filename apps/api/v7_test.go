@@ -106,7 +106,7 @@ func TestAPITokensScopes(t *testing.T) {
 
 func TestSessionsListRevoke(t *testing.T) {
 	h, a, _ := testAppV5(t)
-	t1 := a.sessions.createWithMeta("usr_admin", "1.2.3.4", "TestBrowser")
+	t1 := a.sessions.createWithMeta("usr_admin", "1.2.4.4", "TestBrowser")
 	t2 := a.sessions.createWithMeta("usr_admin", "5.6.7.8", "Other")
 	code, out := doJSON(t, h, "GET", "/api/v1/auth/sessions", t1, nil)
 	if code != 200 || len(out["data"].([]any)) < 2 {

@@ -441,6 +441,7 @@ export function PanelLogin({ dark, setDark, onLogin }: {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true); setError(""); setWrongPort(null);
     try {
       const res = await api.login(email.trim(), password, needsTotp ? totp.trim() : undefined);
@@ -543,7 +544,7 @@ export function PanelLogin({ dark, setDark, onLogin }: {
           />
         )}
 
-        {error && <Alert kind={needsTotp ? "info" : "err"}>{error}</Alert>}
+        {error && <Alert kind={needsTotp && error.startsWith("Enter the 6-digit") ? "info" : "err"}>{error}</Alert>}
         {wrongPort && (
           <Alert kind="err">
             <span className="block">
@@ -714,6 +715,7 @@ export function WebmailLogin({ dark, setDark, onBack }: {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (busy || opening) return;
     setBusy(true); setError("");
     try {
       const res = await fetch("/api/v1/public/webmail/login", {
@@ -728,7 +730,17 @@ export function WebmailLogin({ dark, setDark, onBack }: {
       if (res.ok && body.ok !== false) {
         storeRememberedEmail(REMEMBER_WEBMAIL_KEY, remember ? email.trim() : null);
         setOpening(true);
-        window.location.href = redirect || "/webmail/";
+        /* Only http(s)/same-origin redirects: a javascript:/data:
+         * redirect_url from a compromised/misconfigured backend must
+         * never execute in the panel origin. */
+        let target = "/webmail/";
+        if (redirect) {
+          try {
+            const parsed = new URL(redirect, window.location.origin);
+            if (parsed.protocol === "http:" || parsed.protocol === "https:") target = parsed.href;
+          } catch { /* keep /webmail/ */ }
+        }
+        window.location.href = target;
         return; // keep the button busy while the browser navigates away
       }
       const serverMessage = pickStr(asRec(body.error), "message") || pickStr(body, "message");

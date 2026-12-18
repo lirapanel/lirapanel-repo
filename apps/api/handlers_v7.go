@@ -520,12 +520,12 @@ func (a *app) handleWebmailConfig(w http.ResponseWriter, r *http.Request) {
 	} else {
 		msgs = append(msgs, "Wrote "+filepath.Join(rcDir, "lirapanel.inc.php")+" (include it from the WebMail config file)")
 	}
-	vhost := fmt.Sprintf("# Managed by LiraPanel — Roundcube webmail\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name %s;\n    root /var/lib/roundcube/public_html;\n    index index.php;\n    client_max_body_size 25m;\n    location / { try_files $uri $uri/ /index.php?$query_string; }\n    location ~ \\.php$ {\n        include snippets/fastcgi-php.conf;\n        fastcgi_pass unix:%s;\n    }\n    location ~ ^/(config|temp|logs)/ { deny all; }\n}\n", domain, a.prov.cfg.PHPSock)
+	vhost := fmt.Sprintf("# Managed by LiraPanel — Roundcube webmail\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name %s;\n    root /var/lib/roundcube/public_html;\n    index index.php;\n    client_max_body_size 25m;\n    location / { try_files $uri $uri/ /index.php?$query_string; }\n    location ~ \\.php$ {\n        try_files $fastcgi_script_name =404;\n        include fastcgi_params;\n        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;\n        fastcgi_pass unix:%s;\n    }\n    location ~ ^/(config|temp|logs)/ { deny all; }\n}\n", domain, a.prov.cfg.PHPSock)
 	vpath := filepath.Join(a.prov.cfg.NginxAvailable, "lirapanel-webmail.conf")
 	if err := writeFileAtomic(vpath, []byte(vhost), 0o644); err != nil {
 		msgs = append(msgs, "nginx vhost not written: "+err.Error())
 	} else {
-		_ = os.Symlink(vpath, filepath.Join(a.prov.cfg.NginxEnabled, "lirapanel-webmail.conf"))
+		_ = enableVhost127(vpath, filepath.Join(a.prov.cfg.NginxEnabled, "lirapanel-webmail.conf")); _ = a.prov.reloadNginx(r.Context())
 		msgs = append(msgs, "Wrote nginx vhost "+vpath+" — point DNS A "+domain+" to this VPS, run nginx -t && reload, then certbot for HTTPS")
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message": strings.Join(msgs, ". ")})

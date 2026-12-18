@@ -304,7 +304,7 @@ interface QuickAction {
   quick?: boolean;
 }
 
-/* v1.2.3: the Ctrl+K index covers EVERY page/feature, not a short
+/* v1.2.4: the Ctrl+K index covers EVERY page/feature, not a short
  * hand-picked list. It is built from the same sources the UI itself
  * uses — dashboard feature tiles (105), sidebar submenus, top-level
  * pages and the tabbed Platform & Security / API pages (incl.
@@ -440,6 +440,7 @@ export function CommandPalette({ open, onClose, demo, go, role = "super_admin", 
     { id: "docker", label: "Docker stacks", hint: "Compose stacks + containers", icon: "docker", keywords: "docker container compose", page: "docker:stacks", adminOnly: true },
     { id: "monitor", label: "Service Monitor", hint: "CPU, memory, disk, traffic", icon: "bar-chart", keywords: "monitor metrics cpu health", page: "monitoring:service-monitor", adminOnly: true },
     { id: "customers", label: "Customers", hint: "Accounts + plans", icon: "customers", keywords: "users accounts plans clients", page: "users", adminOnly: true },
+    { id: "versions", label: "Versions & Updates", hint: "Panel version + update check", icon: "gear", keywords: "version update upgrade panel", page: "platform-v9#versions", adminOnly: true },
     ...(onToggleTheme ? [{
       id: "theme", label: dark ? "Switch to light (day) theme" : "Switch to dark theme",
       hint: "Appearance", icon: "palette", keywords: "theme dark light mode appearance",
@@ -501,7 +502,7 @@ export function CommandPalette({ open, onClose, demo, go, role = "super_admin", 
   useEffect(() => {
     if (!open) return;
     const term = query.trim();
-    if (term.length < 2) { setResults([]); setSearching(false); setSearchError(""); return; }
+    if (term.length < 2) { seqRef.current++; setResults([]); setSearching(false); setSearchError(""); return; }
     const seq = ++seqRef.current;
     setSearching(true);
     const t = window.setTimeout(async () => {
@@ -730,7 +731,7 @@ export function NotificationsBell({ demo, go }: { demo: boolean; go: Go }) {
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden />
           <div role="menu" aria-label={t("common.notifications")}
-            className={`${card} dropdown-in absolute right-0 z-40 mt-2 w-[min(380px,calc(100vw-32px))] overflow-hidden`}>
+            className={`${card} dropdown-in fixed right-4 z-40 mt-2 w-[min(380px,calc(100vw-32px))] overflow-hidden sm:absolute sm:right-0`}>
             <div className="flex items-center gap-2 border-b border-slate-900/[.06] px-4 py-3 dark:border-white/10">
               <h3 className="text-[14px] font-extrabold tracking-tight">{t("common.notifications")}</h3>
               {demo && <DemoBadge />}

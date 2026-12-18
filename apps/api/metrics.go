@@ -53,7 +53,7 @@ type SystemMetrics struct {
 	Runtimes       []RuntimeStat `json:"runtimes,omitempty"`
 }
 
-// CPU sampling (v1.2.3): cpu_percent is ONE shared measurement — the
+// CPU sampling (v1.2.4): cpu_percent is ONE shared measurement — the
 // average utilisation over a window of at least cpuSampleWindow
 // seconds, cached and returned identically to every caller inside
 // that window. Before this, each call consumed the /proc/stat delta

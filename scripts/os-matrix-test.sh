@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# LiraPanel v1.2.3 mocked-OS matrix test (v1.1.0 multi-OS).
+# LiraPanel v1.2.7 mocked-OS matrix test (v1.1.0 multi-OS).
 #
 # For each supported OS, writes a fake /etc/os-release and runs the
 # installer with --os-info and --dry-run (full feature flags), then
@@ -19,6 +19,7 @@ INSTALL_SH="${1:-$HERE/../apps/installer/install.sh}"
 [ -f "$INSTALL_SH" ] || INSTALL_SH="$HERE/../install.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+export LIRAPANEL_SYSTEM_HOSTNAME_OVERRIDE="" # deterministic: no public system hostname
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); printf 'PASS %s\n' "$1"; }
 bad()  { FAIL=$((FAIL+1)); printf 'FAIL %s\n' "$1"; }

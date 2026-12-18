@@ -194,7 +194,7 @@ export function V9Page({ demo, initialTab = "" }: { demo: boolean; initialTab?: 
   }, [initialTab]);
   const selectTab = (id: string) => {
     setTab(id);
-    window.history.replaceState(null, "", `#platform-v9/${id}`);
+    window.history.pushState(null, "", `#platform-v9/${id}`); window.dispatchEvent(new HashChangeEvent("hashchange"));
   };
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState("");
@@ -840,7 +840,7 @@ function VersionsTab({ demo, run, busy }: TabProps) {
 
   if (demo) return <DemoNote>On a real install this lists the panel, Go and OS versions plus every bundled dependency version, and offers a manual update check. The check only runs when you press the button — this page never checks automatically.</DemoNote>;
 
-  // v1.2.3: the API reports panel_version / go_version (older builds
+  // v1.2.4: the API reports panel_version / go_version (older builds
   // used panel / go). Read both, and always fall back to the single
   // brand.version constant so Panel never shows "not reported".
   const panelVersion = normalizePanelVersion(

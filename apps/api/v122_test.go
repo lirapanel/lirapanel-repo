@@ -3,7 +3,7 @@ package main
 
 import "testing"
 
-// v1.2.3: cpu_percent is one shared cached sample — consecutive
+// v1.2.4: cpu_percent is one shared cached sample — consecutive
 // callers inside the sample window must see the identical value, so
 // dashboard widgets and the health score cannot disagree.
 func TestV122CPUPercentSharedSample(t *testing.T) {
@@ -23,7 +23,7 @@ func TestV122CPUPercentSharedSample(t *testing.T) {
 	}
 }
 
-// v1.2.3: the public branding endpoint reports the same panel
+// v1.2.4: the public branding endpoint reports the same panel
 // version constant as /system/versions, so login, sidebar, footer
 // and Versions & Updates all display one version.
 func TestV122BrandingReportsPanelVersion(t *testing.T) {
@@ -36,7 +36,7 @@ func TestV122BrandingReportsPanelVersion(t *testing.T) {
 	if data["panel_version"] != version {
 		t.Fatalf("branding panel_version = %v, want %q", data["panel_version"], version)
 	}
-	if version != "1.2.3" {
-		t.Fatalf("version = %q, want 1.2.3", version)
+	if version != "1.2.7" {
+		t.Fatalf("version = %q, want 1.2.7", version)
 	}
 }

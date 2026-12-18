@@ -30,7 +30,7 @@ Release candidate, test VPS only — not production-ready.
 
 ### IP Management: public IPs only
 - Detection now lists only **public** addresses on real network
-  interfaces (e.g. `93.184.216.34`, `93.184.216.34` on `ens3`).
+  interfaces (e.g. `93.184.216.41`, `93.184.216.42` on `ens3`).
 - Hidden: Tailscale (`100.64.0.0/10`, `tailscale0`), Docker
   (`172.17.0.1`, `docker0`, bridges/veth), private RFC1918,
   loopback, link-local, ULA and documentation ranges.

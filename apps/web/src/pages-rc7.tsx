@@ -100,7 +100,7 @@ type Prompt =
   | { kind: "move-to"; entries: FileEntry[] }
   | null;
 
-interface UploadItem { name: string; pct: number; error?: string }
+interface UploadItem { id: number; name: string; pct: number; error?: string }
 
 /* ===================================================================== */
 
@@ -113,7 +113,10 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
   const [entries, setEntries] = useState<FileEntry[]>(demo ? demoFiles.entries : []);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState("");
-  const [view, setView] = useState<"list" | "grid">(() => (localStorage.getItem("lira-fm-view") as "list" | "grid") || "list");
+  const [view, setView] = useState<"list" | "grid">(() => {
+    try { return localStorage.getItem("lira-fm-view") === "grid" ? "grid" : "list"; }
+    catch { return "list"; }
+  });
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortAsc, setSortAsc] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -137,32 +140,55 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const [pathEditing, setPathEditing] = useState(false);
   const [pathDraft, setPathDraft] = useState("");
-  const [bookmarks, setBookmarks] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem("lira-fm-bookmarks") || "[]"); } catch { return []; }
+  /* Bookmarks are per-website: a path bookmarked on one site must not
+   * be offered (and acted on) inside another site. */
+  const [bookmarkMap, setBookmarkMap] = useState<Record<string, string[]>>(() => {
+    try {
+      const parsed: unknown = JSON.parse(localStorage.getItem("lira-fm-bookmarks-v2") || "{}");
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, string[]>) : {};
+    } catch { return {}; }
   });
+  const bookmarks = bookmarkMap[websiteId] ?? [];
+  const setBookmarks = (next: string[]) =>
+    setBookmarkMap((m) => ({ ...m, [websiteId]: next }));
   const fileInput = useRef<HTMLInputElement>(null);
+  const uploadSeq = useRef(0);
   const site = websites.find((w) => w.id === websiteId);
 
-  useEffect(() => { localStorage.setItem("lira-fm-view", view); }, [view]);
-  useEffect(() => { localStorage.setItem("lira-fm-bookmarks", JSON.stringify(bookmarks)); }, [bookmarks]);
+  useEffect(() => { try { localStorage.setItem("lira-fm-view", view); } catch { /* ignore */ } }, [view]);
+  useEffect(() => { try { localStorage.setItem("lira-fm-bookmarks-v2", JSON.stringify(bookmarkMap)); } catch { /* ignore */ } }, [bookmarkMap]);
   useEffect(() => { if (initialWebsiteId) setWebsiteId(initialWebsiteId); }, [initialWebsiteId]);
-  useEffect(() => { if (!websiteId && websites[0]) setWebsiteId(websites[0].id); }, [websites, websiteId]);
+  useEffect(() => {
+    if (websites.length && !websites.some((w) => w.id === websiteId)) {
+      setWebsiteId(websites[0].id);
+    }
+  }, [websites, websiteId]);
 
+  const loadSeq = useRef(0);
   const load = useCallback(async (target = path, siteId = websiteId) => {
     if (!siteId) return;
     if (demo) { setEntries(demoFiles.entries); return; }
+    const seq = ++loadSeq.current;
     setLoading(true);
     try {
       const r = await api.listFiles(siteId, target);
+      if (loadSeq.current !== seq) return; /* a newer navigation won */
       setEntries((r.data.entries ?? []).filter((e) => e.name !== ".lira-trash"));
       setPath(r.data.path === "/" ? "" : r.data.path);
-    } catch (e) { toast.err(errText(e)); }
-    finally { setLoading(false); }
+    } catch (e) {
+      if (loadSeq.current !== seq) return;
+      /* Never leave the previous site/folder's entries actionable
+       * under the new websiteId/path after a failed load. */
+      setEntries([]);
+      toast.err(errText(e));
+    } finally { if (loadSeq.current === seq) setLoading(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [websiteId, demo]);
 
   useEffect(() => {
     setSelected(new Set()); setSearchResults(null); setTrashMode(false); setProps(null);
+    setClipboard(null); setEntries(demo ? demoFiles.entries : []); setPath("");
     void load("", websiteId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [websiteId]);
@@ -258,8 +284,9 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
     try {
       const blob = await api.downloadFile(websiteId, e.path);
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = e.name; a.click();
-      URL.revokeObjectURL(a.href);
+      a.href = URL.createObjectURL(blob); a.download = e.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (err) { toast.err(errText(err)); }
   }
 
@@ -268,13 +295,14 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
     if (!list.length) return;
     if (demo) { toast.err(DEMO_TEXT); return; }
     for (const file of list) {
-      setUploads((u) => [...u, { name: file.name, pct: 0 }]);
+      const id = ++uploadSeq.current;
+      setUploads((u) => [...u, { id, name: file.name, pct: 0 }]);
       try {
         await api.uploadFileProgress(websiteId, path, file, (pct) =>
-          setUploads((u) => u.map((x) => (x.name === file.name ? { ...x, pct } : x))));
+          setUploads((u) => u.map((x) => (x.id === id ? { ...x, pct } : x))));
         toast.ok(`Uploaded ${file.name}`);
       } catch (e) {
-        setUploads((u) => u.map((x) => (x.name === file.name ? { ...x, error: errText(e) } : x)));
+        setUploads((u) => u.map((x) => (x.id === id ? { ...x, error: errText(e) } : x)));
         toast.err(`${file.name}: ${errText(e)}`);
       }
     }
@@ -282,21 +310,28 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
     window.setTimeout(() => setUploads((u) => u.filter((x) => x.error)), 2500);
   }
 
-  async function runSearch(q: string) {
+  const searchSeq = useRef(0);
+  const searchTimer = useRef<number | undefined>(undefined);
+  function runSearch(q: string) {
     setSearchQ(q);
-    if (!q.trim()) { setSearchResults(null); return; }
+    const seq = ++searchSeq.current;
+    window.clearTimeout(searchTimer.current);
+    if (!q.trim()) { setSearchResults(null); setSearching(false); return; }
     if (demo) {
       setSearchResults(demoFiles.entries.filter((e) => e.name.toLowerCase().includes(q.toLowerCase())));
       return;
     }
     setSearching(true);
-    try {
-      const r = await api.searchFiles(websiteId, q.trim(), path);
-      const d = r.data as unknown as { entries?: FileEntry[]; results?: FileEntry[] } | FileEntry[];
-      setSearchResults(Array.isArray(d) ? d : (d.entries ?? d.results ?? []));
-      setSelected(new Set());
-    } catch (e) { toast.err(errText(e)); }
-    finally { setSearching(false); }
+    searchTimer.current = window.setTimeout(async () => {
+      try {
+        const r = await api.searchFiles(websiteId, q.trim(), path);
+        if (searchSeq.current !== seq) return; /* stale query */
+        const d = r.data as unknown as { entries?: FileEntry[]; results?: FileEntry[] } | FileEntry[];
+        setSearchResults(Array.isArray(d) ? d : (d.entries ?? d.results ?? []));
+        setSelected(new Set());
+      } catch (e) { if (searchSeq.current === seq) toast.err(errText(e)); }
+      finally { if (searchSeq.current === seq) setSearching(false); }
+    }, 250);
   }
 
   function copyCut(mode: "copy" | "cut", list = selectedEntries) {
@@ -340,6 +375,19 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
     if (!prompt) return;
     const value = promptValue.trim();
     const close = () => { setPrompt(null); setPromptValue(""); };
+    if ((prompt.kind === "new-file" || prompt.kind === "new-folder" || prompt.kind === "rename")
+      && (value.includes("/") || value.includes("\\") || value === "." || value === "..")) {
+      toast.err("Name only — no slashes or .. (use Move to… to change folder).");
+      return;
+    }
+    if (prompt.kind === "chmod" && !/^0?[0-7]{3}$/.test(value)) {
+      toast.err("Permissions must be octal like 0644 or 0755.");
+      return;
+    }
+    if (prompt.kind === "move-to" && value.split("/").includes("..")) {
+      toast.err("Destination must stay inside this website (no ..).");
+      return;
+    }
     switch (prompt.kind) {
       case "new-file": {
         if (!value) return;
@@ -376,6 +424,11 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
 
   function onKeyDown(ev: ReactKeyboardEvent) {
     if (editing || prompt || confirm) return;
+    /* Never hijack keys while typing (search box!): Delete/Backspace/
+     * Ctrl+A there must edit text, not trash/navigate/select files. */
+    const t = ev.target as HTMLElement | null;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"
+      || t.tagName === "SELECT" || t.isContentEditable)) return;
     const mod = ev.ctrlKey || ev.metaKey;
     if (mod && ev.key.toLowerCase() === "a") { ev.preventDefault(); setSelected(new Set(shown.map((e) => e.path))); }
     else if (mod && ev.key.toLowerCase() === "c") copyCut("copy");
@@ -418,7 +471,7 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
       <div className={`${card} rise p-8`}>
         <EmptyState icon="folder" title="No website yet"
           sub="Create a website first, then its files will appear here in the File Manager."
-          action={<button className={btnPrimary} onClick={() => go("websites")}>Create website</button>} />
+          action={<button className={btnPrimary} onClick={() => go("websites:add")}>Create website</button>} />
       </div>
     );
   }
@@ -479,9 +532,8 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
             <div className="mt-auto rounded-xl bg-white p-3 ring-1 ring-slate-900/[.06] dark:bg-white/[.04] dark:ring-white/10">
               <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Disk used</p>
               <p className="mt-1 text-[15px] font-extrabold">{site ? `${site.disk_mb ?? 0} MB` : fmtBytes(totalSize)}</p>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-900/[.07] dark:bg-white/10">
-                <div className="h-full rounded-full bg-mint-500" style={{ width: `${Math.min(100, ((site?.disk_mb ?? 0) / 5120) * 100)}%` }} />
-              </div>
+              {/* No quota is reported for the site here, so no
+                  percentage bar — an invented denominator would lie. */}
               <p className="mt-1.5 text-[11.5px] text-slate-500 dark:text-slate-400">{entries.length} items here · {fmtBytes(totalSize)}</p>
             </div>
           </aside>
@@ -519,7 +571,7 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
                   Hidden files
                 </label>
                 <div className="relative">
-                  <input value={searchQ} onChange={(e) => void runSearch(e.target.value)}
+                  <input value={searchQ} onChange={(e) => runSearch(e.target.value)}
                     placeholder="Search all files…" aria-label="Search files recursively"
                     className="w-[190px] rounded-lg bg-white py-1.5 pl-8 pr-3 text-[13px] ring-1 ring-slate-900/10 outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-mint-500 dark:bg-white/[.05] dark:ring-white/15" />
                   <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400">⌕</span>
@@ -586,8 +638,8 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
             {/* Upload queue */}
             {uploads.length > 0 && (
               <div className="space-y-2 border-b border-slate-900/[.06] px-4 py-3 dark:border-white/10">
-                {uploads.map((u, i) => (
-                  <div key={i} className="flex items-center gap-3 text-[12.5px]">
+                {uploads.map((u) => (
+                  <div key={u.id} className="flex items-center gap-3 text-[12.5px]">
                     <span className="w-44 truncate font-semibold">{u.name}</span>
                     <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-900/[.07] dark:bg-white/10">
                       <div className={`h-full rounded-full transition-all ${u.error ? "bg-red-500" : "bg-mint-500"}`} style={{ width: `${u.error ? 100 : u.pct}%` }} />
@@ -687,7 +739,7 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
                           <td className="whitespace-nowrap px-3 py-2 text-slate-500 dark:text-slate-400">{typeLabel(e)}</td>
                           <td className="whitespace-nowrap px-3 py-2 text-slate-500 dark:text-slate-400">{fmtDate(e.modified_at || e.modified)}</td>
                           <td className="whitespace-nowrap px-3 py-2 font-mono text-[12.5px] text-slate-500 dark:text-slate-400">{modeText(e)}</td>
-                          <td className="whitespace-nowrap px-3 py-2 text-slate-500 dark:text-slate-400">{site?.domain.split(".")[0] ?? "www"}</td>
+                          <td className="whitespace-nowrap px-3 py-2 text-slate-500 dark:text-slate-400">—</td>
                           <td className="px-3 py-2">
                             <button aria-label={`Actions for ${e.name}`} className="rounded-md px-2 py-1 font-bold text-slate-400 hover:bg-slate-900/[.05] hover:text-ink dark:hover:bg-white/10 dark:hover:text-white"
                               onClick={(ev) => { ev.stopPropagation(); setMenu({ entry: e, x: ev.clientX - 190, y: ev.clientY }); }}>⋯</button>
@@ -757,7 +809,7 @@ export function FileManagerPage({ websites, demo, initialWebsiteId, go }: {
       {/* Context menu */}
       {menu && (
         <div className="fixed z-[80] w-[212px] overflow-hidden rounded-xl bg-white py-1.5 shadow-xl ring-1 ring-slate-900/10 dark:bg-[#16233a] dark:ring-white/15"
-          style={{ left: Math.min(menu.x, window.innerWidth - 224), top: Math.min(menu.y, window.innerHeight - 380) }}
+          style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 224)), top: Math.max(8, Math.min(menu.y, window.innerHeight - 380)) }}
           onClick={(e) => e.stopPropagation()}>
           {(menu.entry ? menuItems(menu.entry) : [
             { label: "Upload files", run: () => fileInput.current?.click() },
@@ -861,7 +913,8 @@ function TrashView({ trash, sel, setSel, busy, onRestore, onDelete, onEmpty }: {
         <button className={btnDanger} disabled={!sel.size || !!busy} onClick={() => onDelete([...sel])}>Delete permanently</button>
         <button className={`${btnDanger} ml-auto`} disabled={!!busy} onClick={onEmpty}>Empty Trash</button>
       </div>
-      <table className="w-full text-left text-[13.5px]">
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[640px] text-left text-[13.5px]">
         <thead>
           <tr className="border-b border-slate-900/[.06] text-[11.5px] uppercase tracking-wider text-slate-400 dark:border-white/10">
             <th className="w-10 px-4 py-2.5">
@@ -900,6 +953,7 @@ function TrashView({ trash, sel, setSel, busy, onRestore, onDelete, onEmpty }: {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

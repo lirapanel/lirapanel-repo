@@ -222,16 +222,21 @@ server {
     }
 }
 server {
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    http2 on;
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
     server_name %s;
     client_max_body_size 100m;
     ssl_certificate %s/fullchain.pem;
     ssl_certificate_key %s/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_prefer_server_ciphers off;
-    add_header Strict-Transport-Security "max-age=31536000" always;
+    # NO Strict-Transport-Security here, deliberately: HSTS is
+    # host-scoped across all ports and makes cert errors
+    # non-bypassable, so an nginx-level header would keep poisoning
+    # https://hostname:2087 (self-signed fallback) even after this
+    # cert expires or is replaced. The API emits HSTS itself, only
+    # when panel_https=1 (verified Let's Encrypt) and the request
+    # host is the panel hostname — see panelHSTSValue.
     location / {
 %s
     }
@@ -245,7 +250,7 @@ func (p *Provisioner) writePanelVhostRC6(ctx context.Context, host string, https
 	if !validDomain(host) {
 		return fmt.Errorf("invalid panel hostname %q (example: panel.example.com)", host)
 	}
-	if err := os.MkdirAll(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"), 0o755); err != nil {
+	if err := func() error { e:=os.MkdirAll(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"), 0o755); chmodDirs127(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge")); return e }(); err != nil {
 		return err
 	}
 	avail := filepath.Join(p.cfg.NginxAvailable, "lirapanel-panel-hostname.conf")
@@ -255,15 +260,13 @@ func (p *Provisioner) writePanelVhostRC6(ctx context.Context, host string, https
 		return err
 	}
 	_ = os.MkdirAll(p.cfg.NginxEnabled, 0o755)
-	_ = os.Remove(enabled)
-	if err := os.Symlink(avail, enabled); err != nil {
+	if err := enableVhost127(avail, enabled); err != nil {
 		_ = writeFileAtomic(enabled, []byte(p.panelVhostRC6(host, https)), 0o644)
 	}
 	if err := p.reloadNginx(ctx); err != nil {
 		if prevErr == nil {
 			_ = writeFileAtomic(avail, prev, 0o644)
-			_ = os.Remove(enabled)
-			if serr := os.Symlink(avail, enabled); serr != nil {
+			if serr := enableVhost127(avail, enabled); serr != nil {
 				_ = writeFileAtomic(enabled, prev, 0o644)
 			}
 			_ = p.reloadNginx(ctx)
@@ -276,25 +279,116 @@ func (p *Provisioner) writePanelVhostRC6(ctx context.Context, host string, https
 	return nil
 }
 
-// issuePanelSSLRC6 runs certbot in webroot mode (no nginx plugin, so
-// certbot never rewrites panel vhosts), then switches the vhost to
-// HTTPS + redirect.
+// panelSSLStandaloneWorthTrying reports whether a failed webroot
+// attempt could plausibly succeed via certbot --standalone. It cannot
+// fix Let's Encrypt rate limits, a bad account email, or a missing
+// certbot binary, and retrying those only burns the failed-validation
+// budget (5/hour/hostname) — so those fail fast with the real error.
+// Everything else (challenge 404/redirected/blocked, connection
+// refused/reset/timeout, webroot permissions, nginx not serving the
+// challenge) is exactly what standalone bypasses by answering port 80
+// itself.
+func panelSSLStandaloneWorthTrying(out string, err error) bool {
+	s := strings.ToLower(out + " " + err.Error())
+	for _, no := range []string{
+		"ratelimited", "rate limit", "too many certificates",
+		"too many failed authorizations", "invalid email",
+		"executable file not found",
+	} {
+		if strings.Contains(s, no) {
+			return false
+		}
+	}
+	return true
+}
+
+// issuePanelSSLStandaloneRC6 is the fallback when webroot validation
+// fails: certbot --standalone needs port 80 for itself, so nginx is
+// stopped first and ALWAYS started again afterwards (even on certbot
+// failure or request cancellation — a stopped nginx would take every
+// website and the panel down with it). SkipServiceOps (tests/demo)
+// skips the systemctl calls but still runs certbot, so the fallback
+// logic itself stays testable with stub binaries.
+func (p *Provisioner) issuePanelSSLStandaloneRC6(ctx context.Context, host, email string) (string, error) {
+	// Restart must survive a cancelled/timed-out request context.
+	restartCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
+	defer cancel()
+	restart := func() error {
+		if p.cfg.SkipServiceOps {
+			return nil
+		}
+		if _, err := p.run(restartCtx, "", p.cfg.SystemctlBin, "start", "nginx"); err != nil {
+			return fmt.Errorf("IMPORTANT: nginx could not be restarted after the standalone SSL attempt — websites/panel may be down until you run `systemctl start nginx`: %w", err)
+		}
+		return nil
+	}
+	if !p.cfg.SkipServiceOps {
+		if _, err := p.run(ctx, "", p.cfg.SystemctlBin, "stop", "nginx"); err != nil {
+			// Port 80 is probably still held; standalone would only
+			// fail to bind. Try to leave nginx as we found it.
+			_ = restart()
+			return "", fmt.Errorf("could not stop nginx for the standalone SSL fallback (port 80 must be free): %w", err)
+		}
+	}
+	out, err := p.run(ctx, "", p.cfg.CertbotBin, "certonly", "--standalone",
+		"--preferred-challenges", "http", "-d", host,
+		"--non-interactive", "--agree-tos", "-m", email,
+		"--keep-until-expiring","--cert-name",host,"--deploy-hook","/etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx")
+	if rerr := restart(); rerr != nil {
+		if err != nil {
+			return out, fmt.Errorf("standalone certbot failed: %v; %w", err, rerr)
+		}
+		return out, rerr
+	}
+	if err != nil {
+		return out, fmt.Errorf("standalone certbot failed: %w", err)
+	}
+	return out, nil
+}
+
+// issuePanelSSLRC6 issues the panel-domain certificate and switches
+// the vhost to HTTPS + redirect. Webroot mode first (no nginx plugin,
+// so certbot never rewrites panel vhosts; no downtime). If webroot
+// validation fails, one standalone attempt follows (nginx stopped
+// briefly, always restarted — see issuePanelSSLStandaloneRC6). The
+// HTTPS vhost is written only after certbot succeeds AND, on a real
+// install, the certificate files are actually on disk, so
+// panel_https=1 / HSTS can never be switched on for a missing cert.
 func (p *Provisioner) issuePanelSSLRC6(ctx context.Context, host, email string) (string, error) {
 	if !validDomain(host) {
 		return "", fmt.Errorf("invalid panel hostname")
 	}
-	if err := os.MkdirAll(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"), 0o755); err != nil {
+	if err := func() error { e:=os.MkdirAll(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"), 0o755); chmodDirs127(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge")); return e }(); err != nil {
 		return "", err
 	}
 	out, err := p.run(ctx, "", p.cfg.CertbotBin, "certonly", "--webroot",
 		"-w", acmeWebroot(), "-d", host,
 		"--non-interactive", "--agree-tos", "-m", email,
-		"--keep-until-expiring")
+		"--keep-until-expiring","--cert-name",host,"--deploy-hook","/etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx")
 	if err != nil {
-		return out, fmt.Errorf("certbot failed for panel domain %s: %w", host, err)
+		webrootOut, webrootErr := out, err
+		if !panelSSLStandaloneWorthTrying(webrootOut, webrootErr) {
+			return webrootOut, fmt.Errorf("certbot (webroot) failed for panel domain %s and a standalone retry cannot fix this error: %w", host, webrootErr)
+		}
+		saOut, saErr := p.issuePanelSSLStandaloneRC6(ctx, host, email)
+		out = strings.TrimSpace(webrootOut + "\n" + saOut)
+		if saErr != nil {
+			return out, fmt.Errorf("certbot failed for panel domain %s. Webroot attempt: %v. Standalone fallback (nginx stopped briefly, then restarted): %v. "+
+				"Check: DNS A record for %s points to this server (DNS-only, no proxy), port 80 is open in the provider firewall, and no other program holds port 80 — then click Issue SSL again in Settings → Panel Domain",
+				host, webrootErr, saErr, host)
+		}
+		out += "\n(webroot validation failed; certificate issued via standalone fallback)"
+	}
+	if !p.cfg.SkipServiceOps {
+		for _, f := range []string{"fullchain.pem", "privkey.pem"} {
+			path := filepath.Join(letsEncryptLiveDir(host), f)
+			if _, err := os.Stat(path); err != nil {
+				return out, fmt.Errorf("certbot reported success but %s is missing — panel HTTPS was NOT enabled. Check `certbot certificates`, then click Issue SSL again in Settings → Panel Domain", path)
+			}
+		}
 	}
 	if err := p.writePanelVhostRC6(ctx, host, true); err != nil {
-		return out, fmt.Errorf("certificate issued, but switching the panel vhost to HTTPS failed: %w", err)
+		return out, fmt.Errorf("certificate issued, but switching the panel vhost to HTTPS failed (click Issue SSL again to retry the switch; the existing certificate is kept): %w", err)
 	}
 	return out, nil
 }
@@ -541,12 +635,18 @@ func (a *app) handlePanelSSLRC6(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusServiceUnavailable, "demo_mode", "Panel SSL needs the real server install (demo mode: no certbot run)")
 		return
 	}
-	// Make sure the HTTP vhost + ACME webroot exist for this domain.
+	// Make sure the panel vhost + ACME webroot exist for this domain.
+	// A retry for the SAME hostname with verified HTTPS must not
+	// downgrade the vhost to HTTP first: if issuance then fails, the
+	// panel would lose its working 443 listener. The HTTPS vhost's
+	// port-80 block still serves the ACME challenge, so webroot
+	// validation works unchanged.
 	if a.store.Setting("panel_hostname") != host {
 		a.store.SetSetting("panel_hostname", host)
 		a.store.SetSetting("panel_https", "")
 	}
-	if err := a.prov.writePanelVhostRC6(r.Context(), host, false); err != nil {
+	keepHTTPS := a.store.Setting("panel_https") == "1"
+	if err := a.prov.writePanelVhostRC6(r.Context(), host, keepHTTPS); err != nil {
 		writeError(w, r, http.StatusBadGateway, "provision_failed", err.Error())
 		return
 	}
@@ -558,13 +658,17 @@ func (a *app) handlePanelSSLRC6(w http.ResponseWriter, r *http.Request) {
 		ips, err := panelLookupHost(cctx, host)
 		cancel()
 		if err != nil || len(ips) == 0 {
-			a.store.SetSetting("panel_status", "pending_dns")
+			if a.store.Setting("panel_https") != "1" {
+				a.store.SetSetting("panel_status", "pending_dns")
+			}
 			writeError(w, r, http.StatusBadGateway, "dns_not_ready",
 				host+" does not resolve yet. Add a DNS A record for "+host+" pointing to "+ip+", wait for propagation, run the check, then issue SSL again. The https://"+ip+":2087 admin fallback keeps working.")
 			return
 		}
 		if ip != "" && !containsStr(ips, ip) {
-			a.store.SetSetting("panel_status", "pending_dns")
+			if a.store.Setting("panel_https") != "1" {
+				a.store.SetSetting("panel_status", "pending_dns")
+			}
 			writeError(w, r, http.StatusBadGateway, "dns_not_ready",
 				host+" resolves to "+strings.Join(ips, ", ")+", not this server ("+ip+"). Fix the A record (DNS-only, no proxy), wait for propagation, then issue SSL again.")
 			return
@@ -572,9 +676,16 @@ func (a *app) handlePanelSSLRC6(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := a.prov.issuePanelSSLRC6(r.Context(), host, email)
 	if err != nil {
-		a.store.SetSetting("panel_status", "ssl_failed")
+		// A failed re-issue for a hostname whose verified HTTPS is
+		// still active must not mark it failed/downgrade it: the
+		// existing certificate and 443 vhost are untouched.
+		if a.store.Setting("panel_https") == "1" {
+			a.store.SetSetting("panel_status", "https_active")
+		} else {
+			a.store.SetSetting("panel_status", "ssl_failed")
+		}
 		a.job(userFrom(r.Context()).OrganizationID, "panel.ssl", host, "failed", err.Error())
-		writeError(w, r, http.StatusBadGateway, "ssl_failed", err.Error()+" — HTTP panel domain and the https://IP:2087 admin fallback still work.")
+		writeError(w, r, http.StatusBadGateway, "ssl_failed", err.Error()+" — the panel domain and the https://IP:2087 admin fallback still work; fix the cause and click Issue SSL again to retry.")
 		return
 	}
 	a.store.SetSetting("panel_https", "1")
@@ -1411,7 +1522,8 @@ func dockerCatalog() []catalogApp {
 					enc := json.NewEncoder(&buf)
 					enc.SetEscapeHTML(false)
 					_ = enc.Encode(a)
-					quoted[i] = strings.TrimSpace(buf.String())
+					// $$ escapes Compose interpolation (see yamlQuote).
+					quoted[i] = strings.ReplaceAll(strings.TrimSpace(buf.String()), "$", "$$")
 				}
 				return catalogCompose("redis:7-alpine", hostPort, 6379, false, nil,
 					[]string{"redis-data:/data"},
@@ -2258,23 +2370,8 @@ var dangerousSQLRe = regexp.MustCompile(`(?i)\b(CREATE\s+USER|DROP\s+USER|GRANT\
 // database. Ordinary dumps (CREATE TABLE, INSERT, DROP TABLE, …)
 // pass. USE is allowed only for the target database.
 func validateImportSQL(sql, dbName string) error {
-	if dangerousSQLRe.MatchString(sql) {
-		return fmt.Errorf("import rejected: the SQL contains user/grant/database-level or file-access statements (CREATE USER, GRANT, DROP DATABASE, LOAD_FILE, INTO OUTFILE, …). Export a plain table dump and retry")
-	}
-	useRe := regexp.MustCompile("(?i)^\\s*USE\\s+`?([a-z0-9_]+)`?\\s*;")
-	for _, line := range strings.Split(sql, "\n") {
-		if m := useRe.FindStringSubmatch(line); m != nil &&
-			!strings.EqualFold(m[1], dbName) {
-			return fmt.Errorf("import rejected: SQL switches to database %s, but the target is %s", m[1], dbName)
-		}
-		if strings.HasPrefix(strings.TrimSpace(line), "\\!") ||
-			strings.HasPrefix(strings.TrimSpace(line), "SOURCE ") {
-			return fmt.Errorf("import rejected: mysql client shell/source commands are not allowed")
-		}
-	}
-	return nil
+	return validateImportSQLText(sql, dbName)
 }
-
 func (a *app) handleDatabaseImport(w http.ResponseWriter, r *http.Request) {
 	rec, ok := a.databaseForActor(w, r)
 	if !ok {

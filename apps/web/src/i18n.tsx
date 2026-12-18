@@ -290,7 +290,7 @@ export function LanguageSelector({ compact = false }: { compact?: boolean }) {
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden />
           <div role="listbox" aria-label={t("lang.select")}
-            className="dropdown-in absolute right-0 z-40 mt-2 w-[min(340px,calc(100vw-32px))] overflow-hidden rounded-2xl bg-white text-left shadow-[0_16px_48px_-16px_rgba(16,24,40,.35)] ring-1 ring-slate-900/10 dark:bg-[#121c2e] dark:ring-white/10">
+            className="dropdown-in fixed right-4 z-40 mt-2 w-[min(340px,calc(100vw-32px))] sm:absolute sm:right-0 overflow-hidden rounded-2xl bg-white text-left shadow-[0_16px_48px_-16px_rgba(16,24,40,.35)] ring-1 ring-slate-900/10 dark:bg-[#121c2e] dark:ring-white/10">
             <div className="border-b border-slate-900/[.06] px-3.5 py-3 dark:border-white/10">
               <div className="flex items-center gap-2">
                 <GlobeIcon />

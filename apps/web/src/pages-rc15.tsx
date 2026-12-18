@@ -177,7 +177,7 @@ const emptyRail: RailData = {
 /* ---------------- admin rail ---------------- */
 export function DashboardRail({ demo, go, overview, servers, websites, metrics: sharedMetrics }: {
   demo: boolean; go: Go; overview: Overview; servers: Server[]; websites: Website[];
-  /** v1.2.3: the dashboard's own metrics object, shared so the header,
+  /** v1.2.4: the dashboard's own metrics object, shared so the header,
    *  rail and Server Health always show the same CPU avg value. */
   metrics?: SystemMetrics | null;
 }) {
@@ -594,7 +594,7 @@ export function UserDashboardRail({ demo, go, dashboard }: {
             <p className="mt-1.5 text-[12.5px] text-slate-500 dark:text-slate-400">
               {noSsl.length} site{noSsl.length === 1 ? "" : "s"} without SSL —{" "}
               <button type="button" className="font-bold text-pine-700 hover:underline dark:text-mint-400"
-                onClick={() => go("websites")}>issue free SSL →</button>
+                onClick={() => go("websites:ssl")}>issue free SSL →</button>
             </p>
           )}
         </div>

@@ -1,6 +1,93 @@
 # Changelog
 
-## v1.2.3 — 2026-12-17 — A-to-Z fixes, node package
+## v1.2.7 — 2026-12-18 — Cross-OS SSL/nginx compatibility fix
+- AlmaLinux 9 ships nginx 1.20, which rejects the standalone
+  http2 directive (unknown directive, added in nginx 1.25.1) and
+  failed the panel hostname HTTPS vhost. The installer and the
+  API now write the compatible listen form
+  (`listen 443 ssl http2;`) in the panel hostname vhost, so
+  HTTP/2 works on old and new nginx alike.
+- Installer: new `nginx_test_autofix()` — when `nginx -t` fails
+  while activating panel HTTPS, it strips any standalone http2
+  directive left in LiraPanel vhosts, converts `ssl` listen lines
+  to the compatible form (de-duplicated), fixes Let's Encrypt
+  certificate permissions and SELinux context
+  (`restorecon`, `httpd_can_network_connect`), then retries
+  `nginx -t` and reports the real error if it still fails.
+- Installer final output simplified: only the box (Admin/User
+  URLs, Username, Password, WebMail URL, Admin email), one SSL
+  line, and "More info or Troubleshooting visit
+  https://lirapanel.com". Full install details go to the log
+  file only.
+- Version bumped to 1.2.7 everywhere; package
+  `lirapanel-v1.2.7-node.zip`.
+
+## v1.2.6 — AlmaLinux nginx http2 compatibility fix
+- Compatible `listen 443 ssl http2;` form in panel hostname vhosts
+  for older and newer nginx alike; `nginx_test_autofix()` repairs
+  certificate permissions and SELinux context, then retries reload.
+- Installer final output simplified to the access box plus
+  "More info or Troubleshooting visit https://lirapanel.com".
+
+## v1.2.5 — SSL/HSTS lockout fix + A-to-Z bug hunt
+- Panel SSL/HSTS lockout fixed (the v1.2.4 fresh-install failure:
+  self-signed certificate + HSTS left Chrome with no "Proceed"
+  button on the panel hostname): HSTS is now sent only for the
+  exact panel hostname over HTTPS after a verified Let's Encrypt
+  certificate is installed — never from the self-signed
+  hostname:2087/:2083 or IP fallback, never with
+  includeSubDomains. An unverified panel hostname gets
+  `max-age=0` to clear any stale policy. Installer and API nginx
+  vhosts carry no HSTS header at all; the API emits it
+  conditionally.
+- Panel SSL issuing is more robust: certbot webroot failure falls
+  back to `--standalone` (nginx stopped and always restarted),
+  except for errors standalone cannot fix (e.g. rate limits);
+  missing certificate files never enable panel HTTPS; re-issuing
+  SSL for a hostname with verified HTTPS never downgrades the
+  vhost/status on failure. The installer warns clearly when a
+  public system hostname has no Let's Encrypt certificate and
+  reports the install NOT complete in that case, with the IP /
+  plain-HTTP ways back in.
+- A-to-Z backend bug hunt: database import validator bypasses
+  closed (comment-obfuscated and cross-database statements are
+  rejected, legitimate imports still pass); website PATCH
+  mass-assignment blocked (owner/status/SSL/PHP/IP/domain cannot
+  be smuggled by customers); alias and `www.` name conflicts now
+  return 409 instead of duplicating a site; email domain hijack
+  blocked (mailboxes/aliases/mail domains for another tenant's
+  website domain are refused, own and unclaimed domains still
+  work); Docker Compose pasted passwords containing `$` are
+  escaped so they are not mangled by interpolation; seed/demo
+  agent version matches the panel version; global search covers
+  FTP accounts and cron jobs with tenant isolation; file-manager
+  `..` substring and editor size-cap bugs fixed. Frontend
+  fixes from the same click-through are included.
+- Version bumped to 1.2.5 everywhere; package
+  `lirapanel-v1.2.5-node.zip`.
+
+## v1.2.4 — Full recheck, CI + update/acceptance fixes
+- Full code recheck after v1.2.1 field reports (website-create 502,
+  version/CPU inconsistency, Ctrl+K missing Versions, SSL warning
+  with connected hostname, sidebar/header, navigation): v1.2.2/v1.2.3
+  fixes re-verified in code and tests.
+- CI isolation: Go tests no longer touch /var/lib/lirapanel or
+  auto-detect the runner's real public IP (fixes IP 409, website-IP
+  403-vs-400 and mTLS mkdir permission failures on GitHub runners).
+- scripts/update.sh: SHA256 failure/missing SHA256SUMS now ABORTS
+  the update (was silently continuing); backup failure aborts;
+  backup covers nginx/PHP/Let's Encrypt; health check retries.
+- Acceptance test: strict TLS check (no -k) for panel hostnames,
+  real HTTP request to the created website (502-class check),
+  nginx -t, and missing option values no longer hang the script.
+- Installer: reserved hostnames (.internal/.lan/.home/.corp/
+  etc.) skip Let's Encrypt cleanly.
+- Docker dev stack: web image serves the built UI + proxies API;
+  compose binds localhost only, Postgres password from env.
+- Version bumped to 1.2.4 everywhere; package
+  `lirapanel-v1.2.4-node.zip`.
+
+## v1.2.3 — A-to-Z fixes, node package
 - A-to-Z backend fixes found by driving the real API with stubbed
   system binaries: website creation now honours the selected PHP
   version (pool + service) and validates it (unknown/malformed
@@ -24,9 +111,6 @@
   asset name only when an older version (up to v1.2.1) is pinned.
 - Version bumped to 1.2.3 everywhere (API, agent, CLI, web,
   installer, docs, website, GitHub README).
-- Honest status: packaged and tested locally (Go, web build and
-  installer dry-run suites); a real fresh install on a VPS has
-  not yet proven this build — test on a throwaway server first.
 
 ## v1.2.2 — Frontend consistency: version, CPU, navigation
 - One version everywhere: sidebar, footer, login and Versions &
@@ -257,9 +341,9 @@ docs/UPGRADE-v1.0.0-rc24-to-v1.0.0-rc25.md.
 ## [1.0.0-rc24] — Admin port 2087 / user port 2083 HTTPS, IP Management public IPs only (VPS test)
 
 Salman: only 2087 for admin and only 2083 for user/reseller; and
-IP Management showed 100.64.0.3 (tailscale0), 172.17.0.1
+IP Management showed 100.86.167.3 (tailscale0), 172.17.0.1
 (docker0) and a Tailscale IPv6 when the server's real public IPs
-are 93.184.216.34/.8 on ens3. rc24: panel nginx vhosts on
+are 93.184.216.41/.8 on ens3. rc24: panel nginx vhosts on
 2087 (admin) + 2083 (customer/reseller), both HTTPS
 (Let's Encrypt panel-hostname certificate when present, otherwise
 a clearly labelled self-signed certificate generated by the

@@ -218,6 +218,22 @@ const strList = (v: unknown): string[] =>
     : typeof v === "string" && v ? v.split(/\r?\n/).filter(Boolean) : [];
 const isMissing = (e: unknown): boolean =>
   e instanceof ApiError && [404, 405, 501].includes(e.status);
+/** Open an API-returned URL in a new tab — http(s)/relative only, and
+ *  report popup blocking instead of claiming success. */
+const openExternal = (raw: string): boolean => {
+  const v = (raw ?? "").trim();
+  if (!v) return false;
+  let target = "";
+  if (v.startsWith("/") && !v.startsWith("//")) target = v;
+  else {
+    try {
+      const parsed = new URL(v);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") target = parsed.href;
+    } catch { return false; }
+  }
+  if (!target) return false;
+  return window.open(target, "_blank", "noreferrer") !== null;
+};
 const fStr = (r: Resource, ...keys: string[]): string => {
   if (!r || typeof r !== "object") return "";
   const flat = r as unknown as Rec;
@@ -1059,7 +1075,8 @@ function EmailAccountsPage({ demo, role, websites, go }: { demo: boolean; role: 
   const [editForm, setEditForm] = useState({ quota_mb: "", password: "" });
   const domainNames = useMemo(() => {
     const fromMail = domains.map((d) => fStr(d, "domain")).filter(Boolean);
-    return fromMail.length ? fromMail : websites.filter((w) => w.kind !== "redirect").map((w) => w.domain);
+    const list = fromMail.length ? fromMail : websites.filter((w) => w.kind !== "redirect").map((w) => w.domain);
+    return [...new Set(list.map((d) => d.trim().toLowerCase()).filter(Boolean))];
   }, [domains, websites]);
   const shown = boxes.filter((m) => !query.trim() || boxEmail(m).toLowerCase().includes(query.trim().toLowerCase()));
 
@@ -1086,9 +1103,10 @@ function EmailAccountsPage({ demo, role, websites, go }: { demo: boolean; role: 
           e.preventDefault();
           const domain = form.domain || domainNames[0] || "";
           if (!domain) { setMsg({ kind: "err", text: "No mail domain yet — add one under Email → Settings first." }); return; }
-          if (!/^[a-z0-9._%+-]+$/i.test(form.local_part.trim())) { setMsg({ kind: "err", text: "Mailbox name may use letters, numbers, dot, dash and underscore (no @)." }); return; }
+          if (!/^[a-z0-9](?:[a-z0-9._%+-]*[a-z0-9])?$/i.test(form.local_part.trim()) || form.local_part.includes("..")) { setMsg({ kind: "err", text: "Mailbox name may use letters, numbers, dot, dash and underscore (no @, no leading/trailing or double dots)." }); return; }
           if (form.password && form.password.length < 10) { setMsg({ kind: "err", text: "Mailbox password must be at least 10 characters — or leave it blank to generate one." }); return; }
-          const quotaMb = parseInt(form.quota_mb, 10) || 1024;
+          const quotaMb = parseInt(form.quota_mb, 10);
+          if (!Number.isFinite(quotaMb) || quotaMb < 10 || quotaMb > 102400) { setMsg({ kind: "err", text: "Mailbox quota must be between 10 MB and 102400 MB (100 GB)." }); return; }
           const res = await run("mailbox", () => api.createMailbox({
             local_part: form.local_part.trim().toLowerCase(), domain,
             ...(form.password ? { password: form.password } : {}),
@@ -1099,7 +1117,7 @@ function EmailAccountsPage({ demo, role, websites, go }: { demo: boolean; role: 
             const root = asRec(res as unknown as Rec);
             setCreated({
               email: pick(asRec(d.fields), "email") || pick(d, "email") || `${form.local_part.trim().toLowerCase()}@${domain}`,
-              password: pick(root, "password_once") || pick(asRec(root.credentials), "password") || form.password,
+              password: pick(root, "password_once", "password") || pick(asRec(root.credentials), "password", "password_once") || pick(asRec(d.credentials), "password", "password_once") || pick(asRec(d.fields), "password_once") || form.password,
               quotaMb,
             });
             setForm({ ...form, local_part: "", password: "" });
@@ -1109,7 +1127,7 @@ function EmailAccountsPage({ demo, role, websites, go }: { demo: boolean; role: 
           <div className="grid gap-3 sm:grid-cols-2">
             <label><span className={labelCls}>Mailbox name (before @)</span>
               <input required value={form.local_part} onChange={(e) => setForm({ ...form, local_part: e.target.value })} placeholder="info" className={inputCls} />
-              <FieldError text={form.local_part && !/^[a-z0-9._%+-]+$/i.test(form.local_part.trim()) ? "Letters, numbers, dot, dash, underscore only — no @." : undefined} /></label>
+              <FieldError text={form.local_part && (!/^[a-z0-9](?:[a-z0-9._%+-]*[a-z0-9])?$/i.test(form.local_part.trim()) || form.local_part.includes("..")) ? "Letters, numbers, dot, dash, underscore only — no @, no leading/trailing or double dots." : undefined} /></label>
             <label><span className={labelCls}>Domain</span>
               <select value={form.domain || domainNames[0] || ""} onChange={(e) => setForm({ ...form, domain: e.target.value })} className={inputCls}>
                 {domainNames.length ? domainNames.map((d) => <option key={d} value={d}>{d}</option>) : <option value="">No mail domains</option>}
@@ -1167,7 +1185,7 @@ function EmailAccountsPage({ demo, role, websites, go }: { demo: boolean; role: 
                 { label: "Quota", value: created.quotaMb >= 1024 ? `${created.quotaMb / 1024} GB (${created.quotaMb} MB)` : `${created.quotaMb} MB` },
                 { label: "Ports", value: "IMAP 993 · POP3 995 · SMTP 465/587", mono: true },
               ]}
-              hint="Open webmail to sign in in the browser, or use these details in any mail app." />
+              hint={created.password ? "Open webmail to sign in in the browser, or use these details in any mail app." : "⚠ The server did not return the generated password — use Change Password in the list below to set one you know."} />
             <button className={`${btnAccent} mt-3`} onClick={() => go("email:webmail")}>Open webmail →</button>
           </div>
         )}
@@ -1226,8 +1244,10 @@ function EmailAccountsPage({ demo, role, websites, go }: { demo: boolean; role: 
           onClose={() => setEditBox(null)}>
           <form className="space-y-4" onSubmit={async (e) => {
             e.preventDefault();
+            const quotaMb = parseInt(editForm.quota_mb, 10);
+            if (!Number.isFinite(quotaMb) || quotaMb < 10 || quotaMb > 102400) { setMsg({ kind: "err", text: "Mailbox quota must be between 10 MB and 102400 MB (100 GB)." }); return; }
             const res = await run("editbox", () => api.patchMailbox(editBox.id, {
-              quota_mb: parseInt(editForm.quota_mb, 10) || 1024,
+              quota_mb: quotaMb,
             }), `Mailbox ${boxEmail(editBox)} updated.`);
             if (res) { setEditBox(null); await load(); }
           }}>
@@ -1733,7 +1753,11 @@ const jobDone = (j: InstallJob) =>
 const rememberJob = (j: InstallJob) => {
   try {
     const prev = JSON.parse(sessionStorage.getItem("lirapanel-docker-jobs") ?? "[]") as InstallJob[];
-    const next = [j, ...prev.filter((x) => x.id !== j.id)].slice(0, 12);
+    /* Passwords are shown once on the access card — never persisted,
+     * or the next sign-in on this tab could read them back. */
+    const safe = { ...j, passwordOnce: "" };
+    const next = [safe, ...prev.filter((x) => x.id !== j.id)
+      .map((x) => ({ ...x, passwordOnce: "" }))].slice(0, 12);
     sessionStorage.setItem("lirapanel-docker-jobs", JSON.stringify(next));
   } catch { /* ignore */ }
 };
@@ -1921,9 +1945,10 @@ function DockerCatalogRc8({ demo, go }: { demo: boolean; go: (p: string) => void
           status: pick(a, "status", "state") || "ready",
         };
       }).filter((a) => a.id && a.name);
-      setApps(list.length ? list : DEMO_CATALOG);
+      const deduped = [...new Map(list.map((a) => [a.id, a])).values()];
+      setApps(deduped.length ? deduped : DEMO_CATALOG);
       setMissing(false);
-      if (!list.length) setError("The catalog endpoint answered but returned no apps — showing the default app list; installs may be refused by this backend.");
+      if (!deduped.length) setError("The catalog endpoint answered but returned no apps — showing the default app list; installs may be refused by this backend.");
     } catch (e) {
       setApps(DEMO_CATALOG);
       if (isMissing(e)) {
@@ -1965,10 +1990,15 @@ function DockerCatalogRc8({ demo, go }: { demo: boolean; go: (p: string) => void
     }
     if (!job.id) return;
     let stopped = false;
+    let inFlight = false;
+    let latest = job;
     const poll = async () => {
+      if (inFlight) return; /* 1s interval must not stack requests */
+      inFlight = true;
       try {
-        const next = parseJob(await apiRequest(`/api/v1/docker/install-jobs/${encodeURIComponent(job.id)}`), job);
+        const next = parseJob(await apiRequest(`/api/v1/docker/install-jobs/${encodeURIComponent(job.id)}`), latest);
         if (stopped) return;
+        latest = next;
         setJob(next);
         rememberJob(next);
       } catch (e) {
@@ -1978,7 +2008,7 @@ function DockerCatalogRc8({ demo, go }: { demo: boolean; go: (p: string) => void
             error: "Install started but this backend has no install-job endpoint (GET /docker/install-jobs/{id}) to follow. Check Docker → Stacks for the result." });
         }
         /* transient poll errors: keep polling */
-      }
+      } finally { inFlight = false; }
     };
     const t = window.setInterval(() => void poll(), 1000);
     void poll();
@@ -1991,7 +2021,7 @@ function DockerCatalogRc8({ demo, go }: { demo: boolean; go: (p: string) => void
 
   async function startInstall(e: FormEvent) {
     e.preventDefault();
-    if (!installFor) return;
+    if (!installFor || starting) return;
     const name = form.name.trim().toLowerCase();
     if (!/^[a-z0-9][a-z0-9_-]*$/.test(name)) {
       setError("Instance name may only contain lowercase letters, numbers, dashes and underscores, e.g. my-wordpress.");
@@ -2128,7 +2158,7 @@ function DockerCatalogRc8({ demo, go }: { demo: boolean; go: (p: string) => void
             <form onSubmit={startInstall} className="space-y-4">
               {error && <p role="alert" className="rounded-xl bg-red-500/10 px-4 py-3 text-[13.5px] font-medium text-red-700 ring-1 ring-red-600/25 dark:text-red-300">{error}</p>}
               <label className="block"><span className={labelCls}>Instance / stack name</span>
-                <input required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+                <input required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase() })}
                   className={inputCls} placeholder="my-app" pattern="[a-z0-9][a-z0-9_-]*" />
                 <span className={`mt-1.5 block ${noteCls}`}>Compose project name — must be unique.</span>
               </label>
@@ -2248,7 +2278,10 @@ function DockerStacksRc8({ demo, go }: { demo: boolean; go: (p: string) => void 
   const [deleteVolumes, setDeleteVolumes] = useState(false);
   const [form, setForm] = useState({ name: "", compose: "services:\n  web:\n    image: nginx:alpine\n    ports:\n      - \"8081:80\"\n" });
 
+  const loadInFlight = useRef(false);
   const load = useCallback(async (silent = false) => {
+    if (loadInFlight.current) return;
+    loadInFlight.current = true;
     if (!silent) setLoading(true);
     try {
       const rows = new Map<string, StackRow>();
@@ -2323,7 +2356,7 @@ function DockerStacksRc8({ demo, go }: { demo: boolean; go: (p: string) => void 
       }
       setStacks([...rows.values()].sort((a, b) => a.name.localeCompare(b.name)));
     } catch (e) { if (!silent) setMsg({ kind: "err", text: errText(e) }); }
-    finally { if (!silent) setLoading(false); }
+    finally { loadInFlight.current = false; if (!silent) setLoading(false); }
   }, []);
   useEffect(() => { if (!demo) void load(); }, [demo, load]);
   /* While any stack is installing/starting (or not access_ready),
@@ -2512,7 +2545,7 @@ function DockerContainersPage({ demo }: { demo: boolean }) {
   const [hint, setHint] = useState("");
   const [loading, setLoading] = useState(!demo);
   const [query, setQuery] = useState("");
-  const [logs, setLogs] = useState("");
+  const [logs, setLogs] = useState<{ name: string; text: string } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({ name: "", image: "nginx:alpine", ports: "8081:80", env: "" });
 
@@ -2570,7 +2603,7 @@ function DockerContainersPage({ demo }: { demo: boolean }) {
                     <button className={btnGhost} disabled={busy === x.name} onClick={async () => { if (await run(x.name, () => api.containerAction(x.name, "restart"), "Restarted.")) await load(); }}>↻ Restart</button>
                     <button className={btnGhost} onClick={async () => {
                       if (demo) { setMsg(DEMO_MSG); return; }
-                      try { setLogs((await api.containerLogs(x.name)).data?.logs || "(no logs)"); }
+                      try { setLogs({ name: x.name, text: (await api.containerLogs(x.name)).data?.logs || "(no logs)" }); }
                       catch (e) { setMsg({ kind: "err", text: errText(e) }); }
                     }}>Logs</button>
                     <button className={btnDanger} disabled={busy === x.name} onClick={async () => {
@@ -2586,10 +2619,10 @@ function DockerContainersPage({ demo }: { demo: boolean }) {
       {logs && (
         <section>
           <div className="mb-2 flex items-center gap-2">
-            <h3 className="text-[14px] font-extrabold">Container logs</h3>
-            <button className={`${btnGhost} ml-auto`} onClick={() => setLogs("")}>Close logs</button>
+            <h3 className="text-[14px] font-extrabold">Container logs — {logs.name}</h3>
+            <button className={`${btnGhost} ml-auto`} onClick={() => setLogs(null)}>Close logs</button>
           </div>
-          <pre className={preCls}>{logs}</pre>
+          <pre className={preCls}>{logs.text}</pre>
         </section>
       )}
       {createOpen && (
@@ -2647,14 +2680,23 @@ function DockerInstallProgressPage({ demo, go }: { demo: boolean; go: (p: string
   const runningIds = jobs.filter((j) => !jobDone(j) && !jobFailed(j) && j.id && !j.id.startsWith("demo-")).map((j) => j.id).join(",");
   useEffect(() => {
     if (demo || !runningIds) return;
+    let inFlight = false;
     const t = window.setInterval(async () => {
-      for (const id of runningIds.split(",")) {
-        try {
-          const next = parseJob(await apiRequest(`/api/v1/docker/install-jobs/${encodeURIComponent(id)}`));
-          setJobs((prev) => prev.map((j) => (j.id === id ? { ...next, log: next.log.length ? next.log : j.log } : j)));
-          rememberJob(next);
-        } catch { /* keep polling */ }
-      }
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        for (const id of runningIds.split(",")) {
+          try {
+            const next = parseJob(await apiRequest(`/api/v1/docker/install-jobs/${encodeURIComponent(id)}`));
+            setJobs((prev) => prev.map((j) => (j.id === id
+              ? { ...next, log: next.log.length ? next.log : j.log,
+                  passwordOnce: next.passwordOnce || j.passwordOnce,
+                  username: next.username || j.username }
+              : j)));
+            rememberJob(next);
+          } catch { /* keep polling */ }
+        }
+      } finally { inFlight = false; }
     }, 1000);
     return () => window.clearInterval(t);
   }, [demo, runningIds]);
@@ -3156,6 +3198,19 @@ export function PhpManagerPage({ demo, role = "super_admin", websites = [], refr
 /* Websites / Domains / Databases / Applications — focused subpages      */
 /* ===================================================================== */
 
+interface CreatedSite {
+  id: string; domain: string; url: string; php: string; ssl: boolean;
+  sslError: string; docroot: string; message: string;
+  ip?: string; appName?: string; appUrl?: string; appAdminUrl?: string;
+  appRows?: { label: string; value: string; secret?: boolean; mono?: boolean }[];
+  appError?: string;
+}
+/* Carries the Add Website result across the add -> all remount.
+ * In-memory only: appRows can contain generated passwords, which must
+ * never sit in sessionStorage for the next sign-in on this tab. */
+let pendingCreatedSite: CreatedSite | null = null;
+export function clearPendingCreatedSite(): void { pendingCreatedSite = null; }
+
 export function WebsitesSectionPage({ section, demo, role, websites, refresh, go, goFiles }: {
   section: string; demo: boolean; role: PanelRole; websites: Website[];
   refresh: () => Promise<void>; go: (p: string) => void; goFiles: (websiteId: string) => void;
@@ -3178,6 +3233,7 @@ export function WebsitesSectionPage({ section, demo, role, websites, refresh, go
   /* Set when the app install failed: the website exists, the modal waits
    * for the user to read the error, then this navigates to All Sites. */
   const [pendingCreated, setPendingCreated] = useState<null | (() => void)>(null);
+  const [submitting, setSubmitting] = useState(false);
   useEffect(() => {
     if (section !== "add") return;
     let alive = true;
@@ -3210,21 +3266,13 @@ export function WebsitesSectionPage({ section, demo, role, websites, refresh, go
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [siteId, setSiteId] = useState("");
   /* rc18: after Add Website success we ALWAYS land on All Sites with the
-   * new site highlighted + a success access card. sessionStorage carries
-   * the result across the add -> all remount (App keys <main> by page). */
-  const [created, setCreated] = useState<null | {
-    id: string; domain: string; url: string; php: string; ssl: boolean;
-    sslError: string; docroot: string; message: string;
-    /* rc20: chosen IP + optional app install result (access card). */
-    ip?: string; appName?: string; appUrl?: string; appAdminUrl?: string;
-    appRows?: { label: string; value: string; secret?: boolean; mono?: boolean }[];
-    appError?: string;
-  }>(() => {
-    try {
-      const raw = sessionStorage.getItem("lira_created_site");
-      if (raw) { sessionStorage.removeItem("lira_created_site"); return JSON.parse(raw); }
-    } catch { /* private mode */ }
-    return null;
+   * new site highlighted + a success access card. An in-memory holder
+   * carries the result across the add -> all remount (App keys <main>
+   * by page); passwords in it never touch web storage. */
+  const [created, setCreated] = useState<CreatedSite | null>(() => {
+    const pending = pendingCreatedSite;
+    pendingCreatedSite = null;
+    return pending;
   });
   const [phpForm, setPhpForm] = useState({ version: "8.3", memory_mb: "256", upload_mb: "64", max_execution_seconds: "120", phpinfo: false });
   const site = (Array.isArray(websites) ? websites : []).find((w) => w?.id === siteId) ?? (Array.isArray(websites) ? websites[0] : undefined);
@@ -3250,7 +3298,7 @@ export function WebsitesSectionPage({ section, demo, role, websites, refresh, go
      * site highlighted + a success access card (app login + database
      * included when an application was installed). */
     const finishCreate = (site: NonNullable<typeof created>) => {
-      try { sessionStorage.setItem("lira_created_site", JSON.stringify(site)); } catch { /* ignore */ }
+      pendingCreatedSite = site;
       setForm({ ...form, domain: "", admin_password: "" });
       go("websites:all");
     };
@@ -3279,14 +3327,22 @@ export function WebsitesSectionPage({ section, demo, role, websites, refresh, go
           </div>
           <form className="grid gap-4 p-6 sm:grid-cols-2" onSubmit={async (e) => {
             e.preventDefault();
-            const domain = form.domain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+            if (submitting) return;
+            setSubmitting(true);
+            const domain = form.domain.trim().toLowerCase()
+              .replace(/^https?:\/\//, "").replace(/[/?#].*$/, "")
+              .replace(/:\d+$/, "").replace(/\.$/, "");
+            if (!/^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(domain)) {
+              setMsg({ kind: "err", text: "Enter a valid domain like example.com or shop.example.com — no spaces, port or path." });
+              setSubmitting(false); return;
+            }
             let createdSite: typeof created = null;
             try {
               const res = await run("create", () => api.createWebsite(
                 domain, form.php_version, form.owner_id || undefined, undefined,
                 chosenIp ? { ip_id: chosenIp.id, ip_address: chosenIp.address } : undefined),
                 `Website ${domain} created.`);
-              if (!res) return; // create failed: stay, error banner shows why
+              if (!res) { setSubmitting(false); return; } // create failed: stay, error banner shows why
               const data = (res.data ?? {}) as unknown as Record<string, unknown>;
               const access = ((res as unknown as Record<string, unknown>).access ?? {}) as Record<string, unknown>;
               createdSite = {
@@ -3301,6 +3357,9 @@ export function WebsitesSectionPage({ section, demo, role, websites, refresh, go
                   : String(data.ip_address ?? data.ip ?? ""),
               };
               await refresh().catch(() => undefined);
+              if (!createdSite.id && (form.ssl || chosenApp.id !== "none")) {
+                createdSite.sslError = "The website was created but the server returned no site id, so SSL/app install could not continue here — check All Sites, then issue SSL / install the app from there.";
+              }
               if (form.ssl && createdSite.id) {
                 const email = form.ssl_email.trim() || `admin@${domain}`;
                 const ssl = await run("ssl", () => api.issueSSL(createdSite!.id, email), `SSL issued for ${domain}.`);
@@ -3331,7 +3390,7 @@ export function WebsitesSectionPage({ section, demo, role, websites, refresh, go
                     const siteToFinish = createdSite;
                     setPendingCreated(() => () => finishCreate(siteToFinish));
                     await refresh().catch(() => undefined);
-                    return; // modal stays open so the error/log can be read
+                    setSubmitting(false); return; // modal stays open so the error/log can be read
                   }
                   const creds = final.credentials;
                   createdSite.appUrl = creds?.siteUrl || createdSite.url;
@@ -3350,14 +3409,14 @@ export function WebsitesSectionPage({ section, demo, role, websites, refresh, go
                   });
                   const siteToFinish = createdSite;
                   setPendingCreated(() => () => finishCreate(siteToFinish));
-                  return;
+                  setSubmitting(false); return;
                 }
               }
             } catch (err) {
-              if (!createdSite) { setMsg({ kind: "err", text: errText(err) }); return; }
+              if (!createdSite) { setMsg({ kind: "err", text: errText(err) }); setSubmitting(false); return; }
               createdSite.sslError = createdSite.sslError || errText(err);
             }
-            if (createdSite) finishCreate(createdSite);
+            setSubmitting(false); if (createdSite) finishCreate(createdSite);
           }}>
             <label className="sm:col-span-2"><span className={labelCls}>Domain</span>
               <input required value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })}
@@ -3464,7 +3523,7 @@ export function WebsitesSectionPage({ section, demo, role, websites, refresh, go
               <span>{chosenApp.id === "none" ? "no application" : `install ${chosenApp.name}`}</span>
             </div>
             <div className="flex flex-wrap gap-2 sm:col-span-2">
-              <button className={btnPrimary} disabled={busy === "create" || busy === "ssl" || !!installJob}>
+              <button className={btnPrimary} disabled={submitting || busy === "create" || busy === "ssl" || !!installJob}>
                 {busy === "create" ? "Creating website…"
                   : busy === "ssl" ? "Issuing SSL…"
                   : installJob ? `Installing ${installAppName}…`
@@ -3871,6 +3930,10 @@ function currentPrivileges(d: Resource): string[] {
   return ALL_PRIVILEGES.filter((p) => upper.includes(p));
 }
 
+/** MariaDB/MySQL user names are capped at 32 chars; the auto username
+ *  for a long database name must be truncated, not sent invalid. */
+const autoDbUsername = (name: string): string =>
+  name ? `${name.slice(0, 27).replace(/_+$/, "")}_user` : "";
 export function DatabasesSectionPage({ section, demo, go }: { section: string; demo: boolean; go: (p: string) => void }) {
   const [msg, setMsg] = useState<Msg>(null);
   const { busy, setBusy, run } = useRunner(demo, setMsg);
@@ -3935,7 +3998,7 @@ export function DatabasesSectionPage({ section, demo, go }: { section: string; d
           ...(creds.charset ? [{ label: "Charset / collation", value: `${creds.charset} / ${creds.collation || ""}`, mono: true }] : []),
           { label: "Privileges", value: `ALL PRIVILEGES on ${creds.name}.*`, mono: true },
         ]}
-        hint="Use these details in your app config (e.g. wp-config.php), or open phpMyAdmin for a browser manager." />
+        hint={creds.password ? "Use these details in your app config (e.g. wp-config.php), or open phpMyAdmin for a browser manager." : "⚠ The server did not return the generated password — use Change Password under Databases → Users & Privileges to set one you know."} />
       <button className={btnAccent} onClick={() => go("databases:phpmyadmin")}>Open phpMyAdmin →</button>
     </div>
   );
@@ -3970,9 +4033,11 @@ export function DatabasesSectionPage({ section, demo, go }: { section: string; d
         const r = unwrap(await apiRequest(`/api/v1/databases/${encodeURIComponent(d.id)}/phpmyadmin-token`, "POST", {}));
         const url = pick(r, "url", "login_url", "token_url", "phpmyadmin_url");
         if (!url) throw new Error("The server did not return a phpMyAdmin login link. It may not be installed — check the status above.");
-        window.open(url, "_blank", "noreferrer");
+        if (!openExternal(url)) throw new Error("Your browser blocked the phpMyAdmin tab, or the server returned an invalid link. Allow popups for this panel and try again.");
         setMsg({ kind: "ok", text: `phpMyAdmin opened for ${dbName(d)} in a new tab (one-time login link).` });
-      } else if (pma?.url) window.open(pma.url, "_blank", "noreferrer");
+      } else if (pma?.url) {
+        if (!openExternal(pma.url)) setMsg({ kind: "err", text: "Your browser blocked the phpMyAdmin tab, or the link is invalid. Allow popups for this panel and try again." });
+      }
       else { await loadPma(); setMsg({ kind: "err", text: pma?.note || "phpMyAdmin URL is not available yet — see the status above." }); }
     } catch (e) {
       setMsg({ kind: "err", text: isMissing(e)
@@ -4144,9 +4209,9 @@ export function DatabasesSectionPage({ section, demo, go }: { section: string; d
           e.preventDefault();
           if (demo) { setMsg(DEMO_MSG); return; }
           const name = form.name.trim().toLowerCase();
-          const username = (form.username.trim() || `${name}_user`).toLowerCase();
+          const username = (form.username.trim() || autoDbUsername(name)).toLowerCase();
           if (!/^[a-z][a-z0-9_]{2,63}$/.test(name)) { setMsg({ kind: "err", text: "Database name: lowercase letters/numbers/underscore, start with a letter, 3–64 chars (e.g. myapp_db)." }); return; }
-          if (!/^[a-z][a-z0-9_]{2,63}$/.test(username)) { setMsg({ kind: "err", text: "Username: lowercase letters/numbers/underscore, start with a letter, 3–64 chars." }); return; }
+          if (!/^[a-z][a-z0-9_]{2,31}$/.test(username)) { setMsg({ kind: "err", text: "Username: lowercase letters/numbers/underscore, start with a letter, 3–32 chars (MariaDB limit)." }); return; }
           if (form.password && form.password.length < 8) { setMsg({ kind: "err", text: "Database password must be at least 8 characters — or leave it blank to generate one." }); return; }
           setBusy("create"); setMsg(null); setCreds(null);
           try {
@@ -4159,7 +4224,7 @@ export function DatabasesSectionPage({ section, demo, go }: { section: string; d
             setCreds({
               name: pick(cred, "database", "name") || pick(f, "name", "database_name") || name,
               username: pick(cred, "username", "user") || pick(f, "username", "user") || username,
-              password: pick(cred, "password") || form.password,
+              password: pick(cred, "password", "password_once") || pick(res, "password_once", "password") || pick(asRec(asRec(res.data).credentials), "password", "password_once") || form.password,
               charset: pick(cred, "charset") || form.charset,
               collation: pick(cred, "collation") || form.collation,
             });
@@ -4171,15 +4236,15 @@ export function DatabasesSectionPage({ section, demo, go }: { section: string; d
         }}>
           <div className="grid gap-3 sm:grid-cols-2">
             <label><span className={labelCls}>Database name</span>
-              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "") })} placeholder="myapp_db" className={`${inputCls} font-mono`} />
+              <input required maxLength={64} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "") })} placeholder="myapp_db" className={`${inputCls} font-mono`} />
               <span className={`mt-1.5 block ${noteCls}`}>
                 {form.name.trim()
                   ? <>Will be created as <b className="font-mono">{form.name.trim().toLowerCase()}</b> · prefix preview: <b className="font-mono">{form.name.trim().toLowerCase().split("_")[0]}_</b>…</>
                   : "Lowercase, start with a letter — e.g. shop_db, blog_db."}
               </span></label>
             <label><span className={labelCls}>Database username</span>
-              <input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "") })} placeholder={form.name.trim() ? `${form.name.trim().toLowerCase()}_user` : "myapp_user"} className={`${inputCls} font-mono`} />
-              <span className={`mt-1.5 block ${noteCls}`}>Blank = <b className="font-mono">{form.name.trim() ? `${form.name.trim().toLowerCase()}_user` : "<database>_user"}</b>. One user per app is safest.</span></label>
+              <input maxLength={32} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "") })} placeholder={form.name.trim() ? autoDbUsername(form.name.trim().toLowerCase()) : "myapp_user"} className={`${inputCls} font-mono`} />
+              <span className={`mt-1.5 block ${noteCls}`}>Blank = <b className="font-mono">{form.name.trim() ? autoDbUsername(form.name.trim().toLowerCase()) : "<database>_user"}</b>. One user per app is safest.</span></label>
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <PasswordField label="Password" value={form.password} minLength={8}
@@ -4216,7 +4281,7 @@ export function DatabasesSectionPage({ section, demo, go }: { section: string; d
           </div>
           <SummaryStrip items={[
             { label: "Database", value: form.name.trim().toLowerCase() || "…" },
-            { label: "User", value: (form.username.trim() || (form.name.trim() ? `${form.name.trim().toLowerCase()}_user` : "…")).toLowerCase() },
+            { label: "User", value: (form.username.trim() || (form.name.trim() ? autoDbUsername(form.name.trim().toLowerCase()) : "…")).toLowerCase() },
             { label: "Host", value: "localhost:3306" },
             { label: "Charset", value: `${form.charset} / ${form.collation}` },
             { label: "Password", value: form.password ? "set by you" : "generated, shown once" },
@@ -5188,7 +5253,7 @@ export function SettingsSectionPage({ section, demo, role, websites, refresh, se
                   if (!site) return;
                   if (demo) { setMsg(DEMO_MSG); return; }
                   const res = await run("usage", () => api.websiteUsage(site.id), `Usage loaded for ${site.domain}.`);
-                  if (res) setUsage(`${res.data.domain}: disk ${res.data.disk_mb} MB · bandwidth ≈ ${res.data.bandwidth_mb.toFixed(2)} MB · ${res.data.requests} requests. ${res.data.note}`);
+                  if (res) setUsage(`${res.data.domain ?? site.domain}: disk ${res.data.disk_mb ?? 0} MB · bandwidth ≈ ${(Number(res.data.bandwidth_mb) || 0).toFixed(2)} MB · ${res.data.requests ?? 0} requests. ${res.data.note ?? ""}`);
                 }}>{busy === "usage" ? "Checking…" : "Check usage"}</button>
                 <button className={btnGhost} onClick={() => void refresh().catch(() => undefined)}>↻ Refresh sites</button>
               </div>
@@ -5246,6 +5311,7 @@ export function SettingsSectionPage({ section, demo, role, websites, refresh, se
           <p className={`mb-4 ${noteCls}`}>Other signed-in sessions will be signed out. Use a unique password and turn on 2FA.</p>
           <form className="space-y-3" onSubmit={async (e) => {
             e.preventDefault();
+            if (pw.next.length < 8) { setMsg({ kind: "err", text: "New password must be at least 8 characters." }); return; }
             if (pw.next !== pw.confirm) { setMsg({ kind: "err", text: "New passwords do not match." }); return; }
             const res = await run("pw", () => api.changePassword(pw.current, pw.next), "Password changed.");
             if (res) setPw({ current: "", next: "", confirm: "" });
@@ -5253,7 +5319,7 @@ export function SettingsSectionPage({ section, demo, role, websites, refresh, se
             <label className="block"><span className={labelCls}>Current password</span>
               <input required type="password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} className={inputCls} autoComplete="current-password" /></label>
             <label className="block"><span className={labelCls}>New password (min 8 characters)</span>
-              <input required type="password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} className={inputCls} autoComplete="new-password" /></label>
+              <input required type="password" minLength={8} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} className={inputCls} autoComplete="new-password" /></label>
             <label className="block"><span className={labelCls}>Confirm new password</span>
               <input required type="password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} className={inputCls} autoComplete="new-password" /></label>
             <button className={btnPrimary} disabled={busy === "pw"}>{busy === "pw" ? "Changing…" : "Change password"}</button>

@@ -20,7 +20,7 @@ func rc20App(t *testing.T) (*app, http.Handler) {
 	old := rc20DetectIPs
 	rc20DetectIPs = func() []detectedIP {
 		return []detectedIP{
-			{Address: "93.184.216.34", Interface: "eth0"},
+			{Address: "93.184.216.44", Interface: "eth0"},
 			{Address: "2606:4700:4700::10", Interface: "eth0"},
 		}
 	}
@@ -64,7 +64,7 @@ func TestRC20IPDetectCRUDAndAssign(t *testing.T) {
 		t.Fatalf("GET ips: %d %v", code, out)
 	}
 	ips := rc20IPs(t, out)
-	det := rc20FindIP(ips, "93.184.216.34")
+	det := rc20FindIP(ips, "93.184.216.44")
 	if det == nil || det["detected"] != true || det["configured"] != true ||
 		det["interface"] != "eth0" || det["family"] != "ipv4" {
 		t.Fatalf("detected ip wrong: %v", det)
@@ -114,7 +114,7 @@ func TestRC20IPDetectCRUDAndAssign(t *testing.T) {
 		t.Fatalf("duplicate: want 409 got %d", code)
 	}
 	if code, _ := do(t, h, "POST", "/api/v1/ips", admin,
-		`{"address":"93.184.216.34"}`); code != 409 {
+		`{"address":"93.184.216.44"}`); code != 409 {
 		t.Fatalf("duplicate detected: want 409 got %d", code)
 	}
 	// PATCH label/rdns.
@@ -160,7 +160,7 @@ func TestRC20IPDetectCRUDAndAssign(t *testing.T) {
 	}
 	// Shared IP: multiple users OK, reassign same user updates mode.
 	code, out = do(t, h, "POST", "/api/v1/ips", admin,
-		`{"address":"93.184.216.34","mode":"shared"}`)
+		`{"address":"93.184.216.35","mode":"shared"}`)
 	if code != 201 {
 		t.Fatalf("create shared: %d %v", code, out)
 	}
@@ -172,7 +172,7 @@ func TestRC20IPDetectCRUDAndAssign(t *testing.T) {
 		}
 	}
 	code, out = do(t, h, "GET", "/api/v1/ips", admin, "")
-	shared := rc20FindIP(rc20IPs(t, out), "93.184.216.34")
+	shared := rc20FindIP(rc20IPs(t, out), "93.184.216.35")
 	if shared == nil || len(shared["assigned_user_ids"].([]any)) != 2 {
 		t.Fatalf("shared assignments: %v", shared)
 	}
@@ -210,7 +210,7 @@ func TestRC20WebsiteIPValidation(t *testing.T) {
 	customer := login(t, h, "customer@lirapanel.local")
 
 	code, out := do(t, h, "POST", "/api/v1/ips", admin,
-		`{"address":"93.184.216.34","mode":"dedicated"}`)
+		`{"address":"93.184.216.44","mode":"dedicated"}`)
 	if code != 201 {
 		t.Fatalf("create ip: %d %v", code, out)
 	}
@@ -223,7 +223,7 @@ func TestRC20WebsiteIPValidation(t *testing.T) {
 	}
 	// Unknown IP rejected before creation.
 	if code, _ := do(t, h, "POST", "/api/v1/websites", customer,
-		`{"domain":"rc20-unknown.example.com","ip_address":"93.184.216.34"}`); code != 400 {
+		`{"domain":"rc20-unknown.example.com","ip_address":"93.184.216.53"}`); code != 400 {
 		t.Fatalf("unknown ip website: want 400 got %d", code)
 	}
 	for _, site := range a.store.Websites() {
@@ -237,18 +237,18 @@ func TestRC20WebsiteIPValidation(t *testing.T) {
 		t.Fatalf("assign: %d", code)
 	}
 	code, out = do(t, h, "POST", "/api/v1/websites", customer,
-		`{"domain":"rc20-shop.example.com","ip_address":"93.184.216.34"}`)
+		`{"domain":"rc20-shop.example.com","ip_address":"93.184.216.44"}`)
 	if code != 201 {
 		t.Fatalf("create website with ip: %d %v", code, out)
 	}
-	if out["data"].(map[string]any)["ip_address"] != "93.184.216.34" ||
+	if out["data"].(map[string]any)["ip_address"] != "93.184.216.44" ||
 		out["data"].(map[string]any)["ip_id"] != ipID ||
-		out["access"].(map[string]any)["ip_address"] != "93.184.216.34" {
+		out["access"].(map[string]any)["ip_address"] != "93.184.216.44" {
 		t.Fatalf("website ip not stored/reported: %v", out)
 	}
 	// IP list shows the website usage; delete is blocked while in use.
 	code, out = do(t, h, "GET", "/api/v1/ips", admin, "")
-	rec := rc20FindIP(rc20IPs(t, out), "93.184.216.34")
+	rec := rc20FindIP(rc20IPs(t, out), "93.184.216.44")
 	if rec == nil || rec["usage_count"] != float64(1) ||
 		len(rec["websites"].([]any)) != 1 {
 		t.Fatalf("ip usage wrong: %v", rec)
@@ -258,8 +258,8 @@ func TestRC20WebsiteIPValidation(t *testing.T) {
 	}
 	// Admin may use any IP (detected, unassigned).
 	code, out = do(t, h, "POST", "/api/v1/websites", admin,
-		`{"domain":"rc20-admin.example.com","ip_address":"93.184.216.34"}`)
-	if code != 201 || out["access"].(map[string]any)["ip_address"] != "93.184.216.34" {
+		`{"domain":"rc20-admin.example.com","ip_address":"93.184.216.44"}`)
+	if code != 201 || out["access"].(map[string]any)["ip_address"] != "93.184.216.44" {
 		t.Fatalf("admin website with detected ip: %d %v", code, out)
 	}
 	// No IP at all still works (existing behaviour preserved).

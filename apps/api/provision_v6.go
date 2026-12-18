@@ -477,8 +477,7 @@ func (p *Provisioner) ProvisionApp(ctx context.Context, spec AppSpec) error {
 	if err := os.MkdirAll(p.cfg.NginxEnabled, 0o755); err != nil {
 		return err
 	}
-	_ = os.Remove(enabled)
-	if err := os.Symlink(avail, enabled); err != nil {
+	if err := enableVhost127(avail, enabled); err != nil {
 		if err2 := writeFileAtomic(enabled, []byte(vhost), 0o644); err2 != nil {
 			return err
 		}

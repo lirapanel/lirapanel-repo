@@ -282,10 +282,10 @@ func TestRC2MetricsParsers(t *testing.T) {
 	if rd != 2048+512 || wr != 1024+256 {
 		t.Fatalf("diskstats rd/wr = %d/%d", rd, wr)
 	}
-	c := countHTTPStatuses("1.2.3.4 - - [15/Dec/2026:10:00:00 +0000] \"GET / HTTP/1.1\" 200 1234\n" +
-		"1.2.3.4 - - [15/Dec/2026:10:00:01 +0000] \"GET /x HTTP/1.1\" 301 0\n" +
-		"1.2.3.4 - - [15/Dec/2026:10:00:02 +0000] \"GET /y HTTP/1.1\" 404 99\n" +
-		"1.2.3.4 - - [15/Dec/2026:10:00:03 +0000] \"POST /z HTTP/1.1\" 502 10\n")
+	c := countHTTPStatuses("1.2.4.4 - - [15/Dec/2026:10:00:00 +0000] \"GET / HTTP/1.1\" 200 1234\n" +
+		"1.2.4.4 - - [15/Dec/2026:10:00:01 +0000] \"GET /x HTTP/1.1\" 301 0\n" +
+		"1.2.4.4 - - [15/Dec/2026:10:00:02 +0000] \"GET /y HTTP/1.1\" 404 99\n" +
+		"1.2.4.4 - - [15/Dec/2026:10:00:03 +0000] \"POST /z HTTP/1.1\" 502 10\n")
 	if c.c2xx != 1 || c.c3xx != 1 || c.c4xx != 1 || c.c5xx != 1 {
 		t.Fatalf("http counts %+v", c)
 	}

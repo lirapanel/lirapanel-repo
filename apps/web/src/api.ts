@@ -242,17 +242,21 @@ export class ApiError extends Error {
 const TOKEN_KEY = "lirapanel_token";
 const LEGACY_TOKEN_KEY = "velopanel_token"; // rc1 key, migrated on read
 export const DEMO_TOKEN = "demo-offline-token";
-export const getToken = () => {
-  const current = localStorage.getItem(TOKEN_KEY);
-  if (current) return current;
-  const legacy = localStorage.getItem(LEGACY_TOKEN_KEY);
-  if (legacy) { localStorage.setItem(TOKEN_KEY, legacy); localStorage.removeItem(LEGACY_TOKEN_KEY); }
-  return legacy;
+export const getToken = (): string | null => {
+  try {
+    const current = localStorage.getItem(TOKEN_KEY);
+    if (current) return current;
+    const legacy = localStorage.getItem(LEGACY_TOKEN_KEY);
+    if (legacy) { localStorage.setItem(TOKEN_KEY, legacy); localStorage.removeItem(LEGACY_TOKEN_KEY); }
+    return legacy;
+  } catch { return null; /* storage blocked: treat as signed out, never crash */ }
 };
 export const setToken = (t: string | null) => {
-  if (t) localStorage.setItem(TOKEN_KEY, t);
-  else localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(LEGACY_TOKEN_KEY);
+  try {
+    if (t) localStorage.setItem(TOKEN_KEY, t);
+    else localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
+  } catch { /* storage blocked */ }
 };
 export const isDemoMode = () => getToken() === DEMO_TOKEN;
 
@@ -338,6 +342,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     res = await fetch(path, {
       ...init,
+      signal: init.signal ?? (typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(120000) : undefined),
       headers: {
         ...(isForm ? {} : { "Content-Type": "application/json" }),
         ...(token && token !== DEMO_TOKEN ? { Authorization: `Bearer ${token}` } : {}),
@@ -351,6 +357,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       0,
       "api_unreachable",
     );
+  }
+  if (res.status === 401 && token && token !== DEMO_TOKEN && !path.includes("/auth/login")) {
+    try {
+      localStorage.removeItem("lirapanel_token");
+      localStorage.removeItem(LEGACY_TOKEN_KEY);
+      sessionStorage.removeItem("lirapanel_token");
+      /* A dead impersonated token must not leave a stale admin token
+       * parked for the next person who signs in on this tab. */
+      clearImpersonationStorage();
+    } catch { /* ignore */ }
+    window.location.hash = ""; window.location.reload();
   }
   if (!res.ok) return parseError(res);
   if (res.status === 204) return { data: null, message: "Done" } as T;
@@ -400,6 +417,17 @@ export async function apiDownload(
       ...extraHeaders,
     },
   });
+  if (res.status === 401 && token && token !== DEMO_TOKEN && !path.includes("/auth/login")) {
+    try {
+      localStorage.removeItem("lirapanel_token");
+      localStorage.removeItem(LEGACY_TOKEN_KEY);
+      sessionStorage.removeItem("lirapanel_token");
+      /* A dead impersonated token must not leave a stale admin token
+       * parked for the next person who signs in on this tab. */
+      clearImpersonationStorage();
+    } catch { /* ignore */ }
+    window.location.hash = ""; window.location.reload();
+  }
   if (!res.ok) return parseError(res);
   const disposition = res.headers.get("Content-Disposition") ?? "";
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
@@ -580,7 +608,18 @@ export const api = {
       `/api/v1/websites/${enc(websiteId)}/files/download?path=${enc(path)}`,
       { headers: token && token !== DEMO_TOKEN ? { Authorization: `Bearer ${token}` } : {} },
     );
-    if (!res.ok) return parseError(res);
+    if (res.status === 401 && token && token !== DEMO_TOKEN && !path.includes("/auth/login")) {
+    try {
+      localStorage.removeItem("lirapanel_token");
+      localStorage.removeItem(LEGACY_TOKEN_KEY);
+      sessionStorage.removeItem("lirapanel_token");
+      /* A dead impersonated token must not leave a stale admin token
+       * parked for the next person who signs in on this tab. */
+      clearImpersonationStorage();
+    } catch { /* ignore */ }
+    window.location.hash = ""; window.location.reload();
+  }
+  if (!res.ok) return parseError(res);
     return res.blob();
   },
 
@@ -866,7 +905,7 @@ export const demoOverview: Overview = {
   source: "demo-fallback",
 };
 export const demoServers: Server[] = [
-  { id: "srv_local", name: "this-server (demo)", hostname: "vps.demo.lirapanel.local", ip: "203.0.113.10", os: "Ubuntu 24.04 LTS", region: "Local (demo)", status: "online", agent_version: "1.2.3", cpu_percent: 24, memory_percent: 46, disk_percent: 38, uptime_seconds: 864000 },
+  { id: "srv_local", name: "this-server (demo)", hostname: "vps.demo.lirapanel.local", ip: "203.0.113.10", os: "Ubuntu 24.04 LTS", region: "Local (demo)", status: "online", agent_version: "1.2.7", cpu_percent: 24, memory_percent: 46, disk_percent: 38, uptime_seconds: 864000 },
 ];
 export const demoWebsites: Website[] = [
   { id: "web_1", server_id: "srv_local", domain: "demo-shop.example.com", php_version: "8.3", status: "active", ssl: true, disk_mb: 1240, wordpress: true, owner_id: "usr_customer" },

@@ -26,7 +26,7 @@ import {
   DnsSectionPage, DockerSectionPage, DomainsSectionPage, EmailSectionPage,
   MonitoringSectionPage, PhpManagerPage, PlatformSectionPage,
   SecuritySectionPage, SectionShell, SettingsSectionPage, WebsitesSectionPage,
-  childrenFor, defaultChild, splitPage, type NavChild,
+  SUBMENUS, childrenFor, clearPendingCreatedSite, defaultChild, splitPage, type NavChild,
 } from "./pages-rc8";
 import { applyTheme, initialDark, persistTheme } from "./theme";
 import {
@@ -65,7 +65,7 @@ const NAV: NavItem[] = [
   { id: "plugins-remote", label: "Plugins & Remote", icon: "⊕", group: "Platform", blurb: "Plugins and remote agent jobs" },
   { id: "api", label: "API & Branding", icon: "{ }", group: "Platform", blurb: "API tokens, white-label, deliverability" },
   { id: "platform", label: "Platform", icon: "✦", group: "Platform", blurb: "PHP versions, IP management, AI, cloud, RBAC and SSO" },
-  { id: "platform-v9", label: "Platform & Security", icon: "◆", group: "Platform", blurb: "mTLS, store backend, plugin signing" },
+  { id: "platform-v9", label: "Platform & Security", icon: "◆", group: "Platform", blurb: "mTLS, store backend, plugin signing, Versions & Updates" },
   { id: "settings", label: "Settings", icon: "⚙", group: "Platform", blurb: "Password, panel domain, PHP, IPs and logs" },
 ];
 /* rc8: dropdown submenus — children come from pages-rc8 SUBMENUS,
@@ -340,7 +340,7 @@ async function loadRuntimeBranding(onVersion?: (v: string) => void) {
     if (d.login_message) runtimeBrand.loginMessage = d.login_message;
     if (d.accent_color) document.documentElement.style.setProperty("--lira-accent", d.accent_color);
     if (d.panel_name) document.title = unbrand(d.panel_name);
-    // v1.2.3: one version everywhere — the API reports panel_version
+    // v1.2.4: one version everywhere — the API reports panel_version
     // on the public branding endpoint; the UI shows that (validated),
     // falling back to the build-time brand.version constant.
     runtimeBrand.version = setRuntimePanelVersion(d.panel_version);
@@ -464,7 +464,7 @@ const tableHead = (cols: string[]) => (
   </tr></thead>
 );
 
-/* v1.2.3 deep-link routing: the current page (and optional in-page
+/* v1.2.4 deep-link routing: the current page (and optional in-page
  * section/tab) lives in the URL hash so links are shareable and the
  * back button works:  #websites:add   #platform-v9/versions
  * #api/tokens   #cache-backups/schedules
@@ -474,6 +474,12 @@ function parseHashRoute(): { page: string; section: string } | null {
   if (!raw || ["login", "webmail", "webmail-login"].includes(raw.toLowerCase())) return null;
   const [page, ...rest] = raw.split("/");
   if (!/^[a-z0-9][a-z0-9:_-]*$/i.test(page)) return null;
+  /* Slash form of a submenu page (#websites/add) means the same as
+   * #websites:add — only tabbed pages (platform-v9/versions, api/tokens)
+   * use the slash segment as an in-page section. */
+  if (rest.length === 1 && (SUBMENUS[page] ?? []).some((ch) => ch.id === rest[0])) {
+    return { page: `${page}:${rest[0]}`, section: "" };
+  }
   return { page, section: rest.join("/").replace(/[^a-z0-9_-]/gi, "") };
 }
 const hashForRoute = (page: string, section: string) =>
@@ -513,8 +519,14 @@ export default function App() {
   const [dark, setDarkState] = useState<boolean>(initialDark);
   const setDark = useCallback((d: boolean) => { setDarkState(d); persistTheme(d); }, []);
   const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
-    // Desktop sidebar is visible/expanded by default (v1.2.3: new key,
+    // Desktop sidebar is visible/expanded by default (v1.2.4: new key,
     // so a stale collapsed preference from an older build no longer
     // hides it on first load; collapsing still persists per user).
     try { return localStorage.getItem("lirapanel-sidebar-v2") === "collapsed"; } catch { return false; }
@@ -609,7 +621,8 @@ export default function App() {
     return `${parent}:${kids.some((k) => k.id === child) ? child : defaultChild(parent, role)}`;
   }, [allowed, role]);
   const safeGo = useCallback((target: string) => {
-    const [rawPage, rawSection = ""] = target.split("#");
+    const [rawPage, rawSectionRaw = ""] = target.split("#");
+    const rawSection = rawSectionRaw.replace(/[^a-z0-9_-]/gi, "");
     const resolved = resolvePage(rawPage);
     const [parent] = splitPage(resolved);
     setExpanded((e) => ({ ...e, [parent]: true }));
@@ -643,7 +656,7 @@ export default function App() {
     };
   }, [authed, resolvePage]);
 
-  /* Scroll behaviour on every navigation (v1.2.3): a feature/section
+  /* Scroll behaviour on every navigation (v1.2.4): a feature/section
    * target scrolls to that section/tab and flashes it; any other page
    * change starts at the top instead of keeping the old scroll spot. */
   useEffect(() => {
@@ -661,8 +674,8 @@ export default function App() {
         el.scrollIntoView({ block: "start", behavior: attempt === 0 ? "auto" : "smooth" });
         el.classList.add("section-flash");
         timers.push(window.setTimeout(() => el.classList.remove("section-flash"), 1600));
-      } else if (attempt < 4) {
-        timers.push(window.setTimeout(() => tryScroll(attempt + 1), 150 * (attempt + 1)));
+      } else if (attempt < 20) {
+        timers.push(window.setTimeout(() => tryScroll(attempt + 1), 250));
       } else {
         window.scrollTo({ top: 0, left: 0, behavior: "auto" });
       }
@@ -687,8 +700,17 @@ export default function App() {
   useEffect(() => {
     if (!me) return;
     const resolved = resolvePage(page);
-    if (resolved !== page) setPage(resolved);
-  }, [me, page, resolvePage]);
+    if (resolved !== page) {
+      setPage(resolved);
+      /* Canonicalise the URL too, so a customer pasting #docker or an
+       * old #wordpress link does not keep a hash that disagrees with
+       * the page on screen (and re-breaks on refresh/share). */
+      const hash = hashForRoute(resolved, section);
+      if (window.location.hash && window.location.hash !== hash) {
+        window.history.replaceState(null, "", hash);
+      }
+    }
+  }, [me, page, section, resolvePage]);
   // Keep the active parent expanded in the sidebar.
   useEffect(() => {
     const [parent] = splitPage(page);
@@ -853,6 +875,8 @@ export default function App() {
   const signOut = () => {
     clearImpersonationStorage();
     clearFirstLoginDismissals(); // first-login prompt returns next login
+    clearPendingCreatedSite();
+    try { sessionStorage.removeItem("lirapanel-docker-jobs"); } catch { /* ignore */ }
     setDemoRole(null);
     setDemoRoleState("super_admin");
     setToken(null); setAuthed(false); setDemo(false); setLive(null);
@@ -1052,7 +1076,7 @@ export default function App() {
         )}
         <header className="sticky top-0 z-20 flex flex-nowrap items-center gap-2 border-b border-slate-900/5 bg-sand-50/85 px-4 py-3 backdrop-blur dark:border-white/10 dark:bg-[#0d1626]/85 sm:px-6">
           <button className="rounded-lg p-2 ring-1 ring-slate-900/10 lg:hidden dark:ring-white/15" onClick={() => setMenuOpen(true)} aria-label={t("header.openMenu")}>☰</button>
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-white ring-1 ring-slate-900/[.06] dark:bg-white/[.05] dark:ring-white/10">
+          <span className="hidden h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-white ring-1 ring-slate-900/[.06] dark:bg-white/[.05] dark:ring-white/10 sm:grid">
             <StockIcon slug={NAV_ICON[current.id] ?? "gear"} size={24} />
           </span>
           <div className="min-w-0 flex-1">
@@ -1198,7 +1222,7 @@ function OverviewPage({ o, servers, demo, go, dark, toggleTheme, websites = [] }
     load();
     // Same 30s cadence as the stats rail, and the SAME metrics object
     // is passed to the rail — header, rail and Server Health can no
-    // longer show different CPU values (v1.2.3).
+    // longer show different CPU values (v1.2.4).
     const id = window.setInterval(load, 30_000);
     return () => { cancelled = true; window.clearInterval(id); };
   }, [demo]);
@@ -1237,7 +1261,7 @@ function OverviewPage({ o, servers, demo, go, dark, toggleTheme, websites = [] }
             </div>
           </div>
         </div>
-        <div className="grid min-w-[300px] flex-1 grid-cols-3 gap-4">
+        <div className="grid min-w-[min(300px,100%)] flex-1 grid-cols-3 gap-4">
           <Meter label="CPU avg" value={cpu} />
           <Meter label="Memory" value={mem} />
           <Meter label="Disk" value={disk} />
@@ -1291,7 +1315,7 @@ function OverviewPage({ o, servers, demo, go, dark, toggleTheme, websites = [] }
           {servers.length ? (
             <ul className="divide-y divide-slate-900/5 dark:divide-white/5">
               {servers.map((srv) => {
-                /* v1.2.3 CPU unified: the local server row reads the
+                /* v1.2.4 CPU unified: the local server row reads the
                  * SAME refreshed metrics object as the header strip and
                  * stats rail. The servers list is fetched once at login,
                  * so its cpu_percent is a stale login-time sample that

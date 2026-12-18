@@ -480,7 +480,7 @@ func (a *app) handleSystemSecurity(w http.ResponseWriter, r *http.Request) {
 		"security_headers": []string{
 			"Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options",
 			"Referrer-Policy", "Permissions-Policy", "Cross-Origin-Opener-Policy",
-			"Strict-Transport-Security (TLS only)",
+			"Strict-Transport-Security (verified panel HTTPS hostname only; never on self-signed/IP fallback)",
 		},
 		"csrf": "The API uses Authorization: Bearer tokens, which browsers do not attach " +
 			"ambiently, so bearer requests are CSRF-safe. Mutating requests that carry " +

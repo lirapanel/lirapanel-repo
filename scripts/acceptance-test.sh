@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # LiraPanel acceptance test — run this on your TEST VPS after installing
-# v1.2.3, then send the log file back.
+# v1.2.7, then send the log file back.
 # rc26 ports: admin HTTPS 2087 (default --panel-url), user/reseller
 # HTTPS 2083, plain HTTP 8080 redirects to 2087, 127.0.0.1:8081 is
 # the internal webmail bridge only. The panel cert may be self-signed,
@@ -32,7 +32,7 @@ SSL_DOMAIN=""
 
 usage() {
   cat <<'EOF'
-LiraPanel acceptance test (v1.2.3, production VPS)
+LiraPanel acceptance test (v1.2.7, production VPS)
 
 Usage: bash scripts/acceptance-test.sh [options]
 
@@ -74,6 +74,7 @@ EOF
 }
 
 while [ $# -gt 0 ]; do
+  case "$1" in --panel-url|--email|--password|--domain|--ssl-domain|--log) [ $# -ge 2 ] || { echo "Missing value for $1" >&2; exit 2; } ;; esac
   case "$1" in
     --panel-url) PANEL_URL="${2:-}"; shift 2 ;;
     --email) EMAIL="${2:-}"; shift 2 ;;
@@ -428,13 +429,20 @@ if [ "$HTTP_CODE" = 200 ] && [ "$(jget "$BODY" status)" = "ok" ]; then
   PROV="$(jget "$BODY" provisioning)"
   pass "panel /health ok (version: ${VERSION:-unknown}, provisioning: ${PROV:-unknown}, store: $(jget "$BODY" store))"
   case "$VERSION" in
-    1.2.3) info "version is v1.2.3 as expected" ;;
+    1.2.7) info "version is v1.2.7 as expected" ;;
     "") info "health response carried no version field" ;;
-    *) info "note: panel reports version $VERSION (package should report 1.2.3)" ;;
+    *) info "note: panel reports version $VERSION (package should report 1.2.7)" ;;
   esac
 else
   fail "panel /health (HTTP $HTTP_CODE: $(err_msg)) — is the panel running at $PANEL_URL ?"
 fi
+# Strict TLS: a real panel hostname must serve a valid (LE) cert with
+# NO -k. IP/localhost panels legitimately use self-signed -> skip.
+case "$PANEL_HOST" in
+  *.*.*.*|localhost|127.0.0.1|*.local) skip "strict TLS check (IP/local panel host $PANEL_HOST uses self-signed)" ;;
+  *.*) if curl -fsS --max-time 15 "https://$PANEL_HOST:2087/health" >/dev/null 2>&1; then pass "strict TLS (no -k) panel hostname $PANEL_HOST:2087 valid cert"; else fail "strict TLS panel hostname $PANEL_HOST:2087 FAILED - SSL warning / cert not valid"; fi ;;
+  *) skip "strict TLS check (no panel hostname)" ;;
+esac
 
 # 2. Unauthenticated isolation ----------------------------------------------
 req GET /api/v1/websites "" 0
@@ -568,6 +576,11 @@ else
     else
       fail "created website not found in websites list (HTTP $HTTP_CODE)"
     fi
+    # Real HTTP request to the created website (502 class check):
+    # Host-header curl to local nginx, must not be 502/503/504.
+    _wcode=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -H "Host: $DOMAIN" http://127.0.0.1/ 2>/dev/null || echo 000)
+    case "$_wcode" in 502|503|504|000) fail "created website HTTP via nginx: $_wcode (502-class failure)" ;; *) pass "created website HTTP via nginx: $_wcode" ;; esac
+    if command -v nginx >/dev/null 2>&1 && [ -d /etc/nginx ]; then nginx -t >/dev/null 2>&1 && pass "nginx -t OK" || fail "nginx -t FAILED"; fi
   else
     WEBSITE_ID=""
     fail "website create $DOMAIN (HTTP $HTTP_CODE: $(err_msg))"

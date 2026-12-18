@@ -512,19 +512,39 @@ func (a *app) siteOpts(site Website, suspended bool) SiteOpts {
 
 // --- Domains: subdomains / addon / alias / redirect ---
 
-func (a *app) createSiteRecord(w http.ResponseWriter, r *http.Request, domain, kind, ownerID, parentID string, extra Website) (Website, bool) {
-	actor := userFrom(r.Context())
+// websiteNameConflict reports whether domain (plus its www. form
+// when the new vhost will claim it) collides with any existing
+// website's server_name set: its domain, its www. form for
+// primary/addon sites, or any alias. Without the alias/www checks
+// a second tenant could create a site/alias for a name another
+// vhost already serves, producing duplicate nginx server_name
+// entries (first vhost wins, the new site silently never serves).
+func (a *app) websiteNameConflict(domain string, includeWWW bool) (string, bool) {
+	wanted := map[string]bool{domain: true}
+	if includeWWW && !strings.HasPrefix(domain, "www.") {
+		wanted["www."+domain] = true
+	}
 	for _, existing := range a.store.Websites() {
-		if existing.Domain == domain {
-			writeError(w, r, http.StatusConflict, "conflict", "Domain "+domain+" already exists in the panel")
-			return Website{}, false
+		names := []string{existing.Domain}
+		if (existing.Kind == "primary" || existing.Kind == "addon" || existing.Kind == "") &&
+			!strings.HasPrefix(existing.Domain, "www.") {
+			names = append(names, "www."+existing.Domain)
 		}
-		for _, al := range existing.Aliases {
-			if al == domain {
-				writeError(w, r, http.StatusConflict, "conflict", "Domain "+domain+" is already an alias of "+existing.Domain)
-				return Website{}, false
+		names = append(names, existing.Aliases...)
+		for _, n := range names {
+			if wanted[strings.ToLower(n)] {
+				return existing.Domain, true
 			}
 		}
+	}
+	return "", false
+}
+
+func (a *app) createSiteRecord(w http.ResponseWriter, r *http.Request, domain, kind, ownerID, parentID string, extra Website) (Website, bool) {
+	actor := userFrom(r.Context())
+	if conflictWith, conflict := a.websiteNameConflict(domain, kind == "primary" || kind == "addon" || kind == ""); conflict {
+		writeError(w, r, http.StatusConflict, "conflict", "Domain "+domain+" already exists in the panel (website/alias of "+conflictWith+")")
+		return Website{}, false
 	}
 	if kind != "subdomain" && kind != "redirect" {
 		if err := a.quotaCheck(ownerID, "websites"); err != nil {
@@ -652,11 +672,9 @@ func (a *app) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 			writeError(w, r, http.StatusNotFound, "not_found", "Website not found")
 			return
 		}
-		for _, existing := range a.store.Websites() {
-			if existing.Domain == body.Domain {
-				writeError(w, r, http.StatusConflict, "conflict", "Domain already exists as a website")
-				return
-			}
+		if conflictWith, conflict := a.websiteNameConflict(body.Domain, false); conflict {
+			writeError(w, r, http.StatusConflict, "conflict", "Domain already exists as a website/alias of "+conflictWith)
+			return
 		}
 		aliases := append(append([]string{}, target.Aliases...), body.Domain)
 		if a.prov != nil {

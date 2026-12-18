@@ -782,10 +782,143 @@ var (
 	useReRC27         = regexp.MustCompile("(?i)^\\s*USE\\s+`?([a-z0-9_]+)`?\\s*;")
 )
 
+// --- import SQL validation (shared by rc6 + rc27 import) ---
+//
+// The import runs as MariaDB root, so the validator is the only
+// thing keeping a tenant inside their own database. The previous
+// line regexes were bypassable: MySQL treats /*...*/ as whitespace
+// (CREATE/**/USER, DROP/**/DATABASE), USE only had to not be at
+// line start (";USE other;"), and qualified names
+// (INSERT INTO other_db.t ...) were never checked at all.
+// normalizeSQLForValidation therefore strips string literals and
+// ordinary comments (so INSERT text mentioning GRANT is fine),
+// expands executable /*!...*/ comments to the code MySQL will
+// actually run, and the checks below run on that normalized form.
+
+var dangerousSQLReRC27 = regexp.MustCompile(`(?i)\b((CREATE|ALTER|DROP)\s+USER|GRANT\s|REVOKE\s|(CREATE|ALTER|DROP)\s+(DATABASE|SCHEMA)|LOAD_FILE\s*\(|INTO\s+(OUTFILE|DUMPFILE)|LOAD\s+DATA\s+INFILE|(INSTALL|UNINSTALL)\s+PLUGIN|SONAME\b|SET\s+PASSWORD|FLUSH\s+PRIVILEGES)\b`)
+
+var useSQLReRC27 = regexp.MustCompile("(?i)\\bUSE\\s+`?([a-z0-9_$]+)`?")
+
+// Qualified db.table in a table-name position (FROM/JOIN/INTO/
+// TABLE/UPDATE/ON/CALL/...). Bare t.col column references in
+// views are deliberately not matched.
+var qualifiedTableReRC27 = regexp.MustCompile("(?i)\\b(?:FROM|JOIN|INTO|UPDATE|TABLE|REFERENCES|ON|CALL|TRUNCATE(?:\\s+TABLE)?|INSERT(?:\\s+IGNORE)?|REPLACE(?:\\s+IGNORE)?|DELETE|LOCK\\s+TABLES|RENAME\\s+TABLE|ALTER\\s+TABLE|CREATE\\s+(?:TABLE|VIEW|INDEX|TRIGGER|PROCEDURE|FUNCTION|EVENT)(?:\\s+IF\\s+NOT\\s+EXISTS)?|DROP\\s+(?:TABLE|VIEW|INDEX|TRIGGER|PROCEDURE|FUNCTION|EVENT)(?:\\s+IF\\s+EXISTS)?)\\s+(?:`([a-z0-9_$]+)`|([a-z_][a-z0-9_$]*))\\s*\\.")
+
+func normalizeSQLForValidation(sql string) string {
+	var b strings.Builder
+	b.Grow(len(sql))
+	for i := 0; i < len(sql); {
+		c := sql[i]
+		switch {
+		case c == '/' && i+1 < len(sql) && sql[i+1] == '*':
+			end := strings.Index(sql[i+2:], "*/")
+			var inner string
+			if end < 0 {
+				inner = sql[i+2:]
+				i = len(sql)
+			} else {
+				inner = sql[i+2 : i+2+end]
+				i += 2 + end + 2
+			}
+			if strings.HasPrefix(inner, "!") {
+				// Executable comment: /*!50000 code */ runs code.
+				code := strings.TrimLeft(inner[1:], "0123456789")
+				b.WriteByte(' ')
+				b.WriteString(normalizeSQLForValidation(code))
+				b.WriteByte(' ')
+			} else {
+				b.WriteByte(' ')
+			}
+		case c == '-' && i+2 < len(sql) && sql[i+1] == '-' &&
+			(sql[i+2] == ' ' || sql[i+2] == '\t' || sql[i+2] == '\r' || sql[i+2] == '\n'):
+			for i < len(sql) && sql[i] != '\n' {
+				i++
+			}
+			b.WriteByte(' ')
+		case c == '#':
+			for i < len(sql) && sql[i] != '\n' {
+				i++
+			}
+			b.WriteByte(' ')
+		case c == '\'' || c == '"':
+			quote := c
+			i++
+			for i < len(sql) {
+				if sql[i] == '\\' {
+					i += 2
+					continue
+				}
+				if sql[i] == quote {
+					if i+1 < len(sql) && sql[i+1] == quote {
+						i += 2
+						continue
+					}
+					i++
+					break
+				}
+				i++
+			}
+			b.WriteString("''")
+		case c == '`':
+			start := i
+			i++
+			for i < len(sql) {
+				if sql[i] == '`' {
+					if i+1 < len(sql) && sql[i+1] == '`' {
+						i += 2
+						continue
+					}
+					i++
+					break
+				}
+				i++
+			}
+			b.WriteString(sql[start:i])
+		default:
+			b.WriteByte(c)
+			i++
+		}
+	}
+	return b.String()
+}
+
+func validateNormalizedSQL(normalized, dbName string) error {
+	if dangerousSQLReRC27.MatchString(normalized) {
+		return fmt.Errorf("import rejected: the SQL contains user/grant/database-level or file-access statements (CREATE USER, GRANT, DROP DATABASE, LOAD_FILE, INTO OUTFILE, …). Export a plain table dump and retry")
+	}
+	for _, m := range useSQLReRC27.FindAllStringSubmatch(normalized, -1) {
+		if !strings.EqualFold(m[1], dbName) {
+			return fmt.Errorf("import rejected: SQL switches to database %s, but the target is %s", m[1], dbName)
+		}
+	}
+	for _, m := range qualifiedTableReRC27.FindAllStringSubmatch(normalized, -1) {
+		qualifier := m[1]
+		if qualifier == "" {
+			qualifier = m[2]
+		}
+		if qualifier != "" && !strings.EqualFold(qualifier, dbName) {
+			return fmt.Errorf("import rejected: SQL references database %s, but the target is %s — remove database-qualified names for other databases and retry", qualifier, dbName)
+		}
+	}
+	return nil
+}
+
+func validateImportSQLText(sql, dbName string) error {
+	for _, line := range strings.Split(sql, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, `\!`) ||
+			strings.HasPrefix(strings.ToUpper(trimmed), "SOURCE ") {
+			return fmt.Errorf("import rejected: mysql client shell/source commands are not allowed")
+		}
+	}
+	return validateNormalizedSQL(normalizeSQLForValidation(sql), dbName)
+}
+
 // scanImportSQLRC27 validates + counts a SQL stream line by line
 // (never loads the dump into memory), copying it to dst if given.
 func scanImportSQLRC27(src io.Reader, dst io.Writer, dbName string) (importCountsRC27, error) {
 	var counts importCountsRC27
+	prevNormalized := ""
 	br := bufio.NewReaderSize(src, 64<<10)
 	for {
 		line, err := br.ReadString('\n')
@@ -797,15 +930,18 @@ func scanImportSQLRC27(src io.Reader, dst io.Writer, dbName string) (importCount
 				}
 			}
 			trimmed := strings.TrimSpace(line)
-			if dangerousSQLRe.MatchString(line) {
-				return counts, fmt.Errorf("import rejected: the SQL contains user/grant/database-level or file-access statements (CREATE USER, GRANT, DROP DATABASE, LOAD_FILE, INTO OUTFILE, …). Export a plain table dump and retry")
-			}
-			if m := useReRC27.FindStringSubmatch(line); m != nil && !strings.EqualFold(m[1], dbName) {
-				return counts, fmt.Errorf("import rejected: SQL switches to database %s, but the target is %s", m[1], dbName)
-			}
 			if strings.HasPrefix(trimmed, `\!`) || strings.HasPrefix(strings.ToUpper(trimmed), "SOURCE ") {
 				return counts, fmt.Errorf("import rejected: mysql client shell/source commands are not allowed")
 			}
+			// Validate this line plus the previous one joined, so a
+			// statement split across lines (USE\n other_db;) is
+			// still caught; comment-as-whitespace and qualified
+			// cross-database names are handled by the normalizer.
+			normalized := normalizeSQLForValidation(line)
+			if err := validateNormalizedSQL(prevNormalized+"\n"+normalized, dbName); err != nil {
+				return counts, err
+			}
+			prevNormalized = normalized
 			if createTableReRC27.MatchString(line) {
 				counts.Tables++
 			}

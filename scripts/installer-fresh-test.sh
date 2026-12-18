@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# LiraPanel v1.2.3 simulated-fresh-install test (dry-run only).
+# LiraPanel v1.2.7 simulated-fresh-install test (dry-run only).
 #
 # Covers the fresh-manual-install failures: nginx installed+enabled
 # but NOT active yet (plain `systemctl reload nginx` fails on an
@@ -23,6 +23,7 @@ UNINSTALL_SH="$(dirname "$INSTALL_SH")/uninstall.sh"
 RELEASE_SH="$HERE/../../lirapanel-website/release/install.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+export LIRAPANEL_SYSTEM_HOSTNAME_OVERRIDE="" # deterministic: no public system hostname
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); printf 'PASS %s\n' "$1"; }
 bad()  { FAIL=$((FAIL+1)); printf 'FAIL %s\n' "$1"; }
@@ -49,22 +50,24 @@ for os in ubuntu alma; do
   # PHP pool missing: repair planned before FPM start.
   check "$os php pool repair plan" "$TMP/$os.txt" "Would ensure PHP"
   check "$os php pool no overwrite" "$TMP/$os.txt" "existing pools are never overwritten"
-  # Final box: admin username, mock (not real) password, website credit.
+  # Final box (simplified): admin username, mock (not real) password,
+  # one SSL line, More info / Troubleshooting line.
   check "$os box username admin" "$TMP/$os.txt" "Username:     admin"
   check "$os box mock password" "$TMP/$os.txt" "Password:     <mock-password:"
   check "$os box admin url" "$TMP/$os.txt" "Admin URL:    https://panel.example.com:2087"
-  check "$os box credit" "$TMP/$os.txt" "Thank you for choosing LiraPanel — Free & Open Source Web Control | https://lirapanel.com"
+  check "$os box more-info" "$TMP/$os.txt" "More info or Troubleshooting visit https://lirapanel.com"
+  checknt "$os box no old credit" "$TMP/$os.txt" "Thank you for choosing LiraPanel"
 done
-check "ubuntu box success title" "$TMP/ubuntu.txt" "LiraPanel v1.2.3 installed successfully"
-check "ubuntu box ssl verified" "$TMP/ubuntu.txt" "SSL: Let's Encrypt active and verified for panel.example.com"
+check "ubuntu box success title" "$TMP/ubuntu.txt" "LiraPanel v1.2.7 installed successfully"
+check "ubuntu box ssl verified" "$TMP/ubuntu.txt" "SSL: Let's Encrypt active and verified — no browser warning."
 check "ubuntu dns preflight ok" "$TMP/ubuntu.txt" "DNS check OK: panel.example.com -> 203.0.113.10"
 check "alma box ssl failed title" "$TMP/alma.txt" "panel SSL FAILED — NOT complete"
 checknt "alma box no fake success" "$TMP/alma.txt" "installed successfully"
 check "alma ssl exact reason" "$TMP/alma.txt" "DNS A record for panel.example.com points to 198.51.100.9, but this server is 203.0.113.10"
 check "alma dns fix record" "$TMP/alma.txt" "Type: A    Name/Host: panel    Value: 203.0.113.10"
-check "alma http temporary access" "$TMP/alma.txt" "http://panel.example.com/"
-check "alma self-signed warning explained" "$TMP/alma.txt" "Click Advanced -> Proceed to enter"
-check "alma retry panel action" "$TMP/alma.txt" "Settings -> Panel Domain -> 'Issue SSL & enable HTTPS'"
+check "alma box ssl failed line" "$TMP/alma.txt" "SSL FAILED:"
+check "alma box more-info" "$TMP/alma.txt" "More info or Troubleshooting visit https://lirapanel.com"
+check "alma box admin email" "$TMP/alma.txt" "Admin email (also works for sign-in):"
 check "alma certbot log path" "$TMP/alma.txt" "/var/log/lirapanel-certbot.log"
 check "alma would stop noninteractive" "$TMP/alma.txt" "would STOP here (exit 4)"
 check "ubuntu pool dir" "$TMP/ubuntu.txt" "pool dir /etc/php/8.3/fpm/pool.d"
@@ -93,7 +96,7 @@ echo "exit=$?" >> "$TMP/badmail.txt"
 check "invalid admin email refused" "$TMP/badmail.txt" "exit=2"
 
 # Final package name: lirapanel-v<version>-node.zip.
-check "installer header node package" "$INSTALL_SH" "lirapanel-v1.2.3-node.zip"
+check "installer header node package" "$INSTALL_SH" "lirapanel-v1.2.7-node.zip"
 if [ -f "$HERE/package-release.py" ]; then
   check "package-release node zip" "$HERE/package-release.py" 'lirapanel-v{VERSION}-node.zip'
   checknt "package-release no vps zip" "$HERE/package-release.py" "-vps.zip"
@@ -107,10 +110,10 @@ fi
 if [ -f "$RELEASE_SH" ]; then
   LIRAPANEL_DRY_RUN=1 bash "$RELEASE_SH" > "$TMP/rel-default.txt" 2>&1
   echo "exit=$?" >> "$TMP/rel-default.txt"
-  check "release default v1.2.3 node" "$TMP/rel-default.txt" \
-    "primary:  https://lirapanel.com/release/lirapanel-v1.2.3-node.zip"
+  check "release default v1.2.7 node" "$TMP/rel-default.txt" \
+    "primary:  https://lirapanel.com/release/lirapanel-v1.2.7-node.zip"
   check "release fallback node" "$TMP/rel-default.txt" \
-    "fallback: https://github.com/lirapanel/lirapanel-repo/releases/download/v1.2.3/lirapanel-v1.2.3-node.zip"
+    "fallback: https://github.com/lirapanel/lirapanel-repo/releases/download/v1.2.7/lirapanel-v1.2.7-node.zip"
   LIRAPANEL_DRY_RUN=1 LIRAPANEL_VERSION=v1.2.1 bash "$RELEASE_SH" > "$TMP/rel-old.txt" 2>&1
   check "release pin v1.2.1 keeps vps name" "$TMP/rel-old.txt" \
     "primary:  https://lirapanel.com/release/lirapanel-v1.2.1-vps.zip"
@@ -127,7 +130,7 @@ if [ -f "$RELEASE_SH" ]; then
     runuser -u nobody -- env LIRAPANEL_DRY_RUN=1 bash "$TMP/release-install.sh" \
       > "$TMP/rel-nobody.txt" 2>&1
     echo "exit=$?" >> "$TMP/rel-nobody.txt"
-    check "release dry-run without root" "$TMP/rel-nobody.txt" "lirapanel-v1.2.3-node.zip"
+    check "release dry-run without root" "$TMP/rel-nobody.txt" "lirapanel-v1.2.7-node.zip"
     check "release dry-run nobody exit 0" "$TMP/rel-nobody.txt" "exit=0"
   else
     printf 'SKIP release non-root dry-run (runuser/nobody not available)\n'
@@ -169,7 +172,8 @@ if command -v script >/dev/null 2>&1; then
   }
   D="$(sslpty ssl_skip 's\n')"
   check "preflight skip continues" "$D" "Skipping panel SSL for now"
-  check "preflight skip box success" "$D" "installed successfully"
+  check "preflight skip box NOT complete" "$D" "panel SSL was skipped — NOT complete"
+  checknt "preflight skip no plain success" "$D" "installed successfully"
   D="$(sslpty ssl_quit 'q\n')"
   check "preflight quit exit 4" "$D" "exit=4"
   check "preflight quit installs nothing" "$D" "Quit at the DNS preflight. Nothing was installed"
@@ -200,7 +204,10 @@ classify caa "CAA record does not permit issuance" "CAA record forbids"
 classify dnsfail "DNS problem: NXDOMAIN looking up A" "does not resolve to this server"
 classify unauth "unauthorized: Invalid response from http://panel.example.com/.well-known/acme-challenge/x [404]" "nginx vhost / webroot problem"
 classify port80 "Timeout during connect (likely firewall problem)" "could not connect to panel.example.com on port 80"
-check "certbot retry only transient" "$INSTALL_SH" "One retry only for transient"
+check "certbot standalone fallback present" "$INSTALL_SH" "certbot certonly --standalone"
+check "certbot standalone restarts nginx always" "$INSTALL_SH" "nginx restarted after the certbot standalone attempt"
+check "certbot no-retry classifier present" "$INSTALL_SH" "certbot_failure_no_retry"
+checknt "no HSTS header in installer" "$INSTALL_SH" "add_header Strict-Transport-Security"
 check "acme selftest present" "$INSTALL_SH" "ACME webroot self-test OK"
 check "https verify no -k" "$INSTALL_SH" 'curl -fsS --max-time 10 -o /dev/null "https://$host:2087/"'
 
