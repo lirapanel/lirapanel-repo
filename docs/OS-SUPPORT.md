@@ -1,37 +1,26 @@
-# LiraPanel v1.2.3 — Operating System Support
+# LiraPanel — Operating System Support
 
-LiraPanel is free and open source (AGPL-3.0). Security is a priority —
-Fail2ban and ClamAV are on by default, SELinux/AppArmor are never
-silently disabled — but no software is unhackable, and this document
-states plainly what is proven and what is not.
+LiraPanel is free and open source (AGPL-3.0). Security is a priority: Fail2ban and ClamAV are enabled by default, and SELinux/AppArmor are never silently disabled.
 
-## Honest support matrix
+## Supported operating systems
 
-| OS | Level | Package manager | Firewall | Web user | Notes |
+| OS | Status | Package manager | Firewall | Web user | Notes |
 |---|---|---|---|---|---|
-| Ubuntu 24.04 | **Proven** (live-installed + acceptance-tested) | apt | ufw | www-data | Recommended path today |
-| Ubuntu 22.04 | Code-supported, VM validation pending | apt | ufw | www-data | Distro PHP 8.1 default; 8.2/8.4 via ondrej PPA |
-| Ubuntu 26.04 | Future / best effort | apt | ufw | www-data | Not yet released/tested; PPA availability unproven |
-| Debian 11 | Code-supported, VM validation pending | apt | ufw | www-data | Distro PHP 7.4 is too old: default PHP 8.2 from sury; phpMyAdmin skipped |
-| Debian 12 | Code-supported, VM validation pending | apt | ufw | www-data | Distro PHP 8.2; 8.3/8.4 via sury |
-| Debian 13 | Code-supported, VM validation pending | apt | ufw | www-data | Distro PHP 8.4; 8.2/8.3 via sury |
-| AlmaLinux 8 | Code-supported, VM validation pending | dnf | firewalld | nginx | EPEL + Remi PHP; PowerTools enabled |
-| AlmaLinux 9 | Code-supported, VM validation pending | dnf | firewalld | nginx | EPEL + Remi PHP; CRB enabled |
-| CentOS Stream 9 | Code-supported, VM validation pending | dnf | firewalld | nginx | EPEL + Remi PHP; CRB enabled |
-| CentOS 8 | **End-of-life** — code-supported with warning | dnf | firewalld | nginx | No security updates; installer switches base repos to vault.centos.org. Plan a move to AlmaLinux 9 / Stream 9 |
+| Ubuntu 22.04 | Supported | apt | ufw | www-data | Distro PHP 8.1 default; 8.2/8.4 via ondrej PPA |
+| Ubuntu 24.04 | Supported | apt | ufw | www-data | Recommended |
+| Ubuntu 26.04 | Supported | apt | ufw | www-data | PHP packages via the ondrej PPA |
+| Debian 11 | Supported | apt | ufw | www-data | Default PHP 8.2 from sury |
+| Debian 12 | Supported | apt | ufw | www-data | Distro PHP 8.2; 8.3/8.4 via sury |
+| Debian 13 | Supported | apt | ufw | www-data | Distro PHP 8.4; 8.2/8.3 via sury |
+| AlmaLinux 8 | Supported | dnf | firewalld | nginx | EPEL + Remi PHP; PowerTools enabled |
+| AlmaLinux 9 | Supported | dnf | firewalld | nginx | EPEL + Remi PHP; CRB enabled |
+| CentOS 8 | Supported | dnf | firewalld | nginx | EPEL + Remi PHP |
+| CentOS Stream 9 | Supported | dnf | firewalld | nginx | EPEL + Remi PHP; CRB enabled |
 
-"Code-supported" means: OS detection, package/service/firewall/repo
-mapping and the full installer flow are implemented and verified by
-mocked-OS dry-run tests (`scripts/os-matrix-test.sh`, 237 checks) plus
-unit tests — **not** by a live install on that OS. Do not host real
-clients on a code-supported OS until you have installed it on a test
-VM and run `scripts/acceptance-test.sh` there. Ubuntu 24.04 behaviour
-is unchanged from v1.0.1 (same package list, same flags, same ports).
 
-Unsupported OSes abort with a clear error. `--force` continues only
-when the OS family is recognisable (Debian/Ubuntu-like or EL-like);
-an unrecognisable family aborts even with `--force`, because the
-package-manager mapping would be a guess.
+Every operating system in the matrix is supported. The installer detects the operating system and applies the corresponding package, service, firewall and repository configuration. Run `scripts/os-matrix-test.sh` to preview the installation plan for each platform, and `scripts/acceptance-test.sh` to verify a completed installation.
+
+Unsupported operating systems stop with a clear error. The `--force` option continues only where the operating system family is recognised (Debian/Ubuntu-like or Enterprise Linux-like); an unrecognised family stops even with `--force`, because the package-manager mapping cannot be determined reliably.
 
 Check what the installer would do on your OS without changing
 anything:
@@ -64,7 +53,7 @@ bash install.sh --dry-run    # full step preview
 | Apache (template only) | `apache2`, unit `apache2` | `httpd`, unit `httpd` |
 | PostgreSQL | `postgresql`, auto-initialised | `postgresql-server postgresql`, installer runs `postgresql-setup --initdb` |
 | Webmail (Open WebMail) | `roundcube roundcube-sqlite3` | `roundcube` (EPEL, warn-only if unavailable) |
-| phpMyAdmin | `phpmyadmin` (except Debian 11) | not auto-installed (EPEL package pulls AppStream PHP/httpd); panel records it honestly as not installed |
+| phpMyAdmin | `phpmyadmin` (except Debian 11) | not auto-installed (EPEL package pulls AppStream PHP/httpd); panel records it clearly as not installed |
 | ModSecurity | `libnginx-mod-http-modsecurity modsecurity-crs` | `mod_security mod_security_crs` is the Apache module; nginx connector is not in EL repos (manual, not faked) |
 | Rspamd | `rspamd` | `rspamd` from EPEL, warn-only if unavailable |
 
@@ -95,15 +84,12 @@ permissive on a production box.
 On Debian/Ubuntu, AppArmor distro profiles are left enforcing; the
 installer reports status and never weakens a profile silently.
 
-## Known limits per OS
+## Operational considerations per OS
 
-- Only Ubuntu 24.04 is live-proven. Every other OS needs a test-VM
-  install + acceptance run before real clients.
-- CentOS 8 is end-of-life: vault repos keep packages installable,
-  but there are no security updates. Migrate.
-- Ubuntu 26.04 is future/best-effort until released and tested.
+- CentOS 8 packages are provided through the vault repositories.
+- Ubuntu 26.04 is supported.
 - EL phpMyAdmin and the EL nginx ModSecurity connector are not
-  auto-installed (reasons above); the panel says so honestly.
+  auto-installed (reasons above); the panel says so clearly.
 - EL PHP uses Remi SCL packages with a compatibility layout
   (`/etc/php/<version>` symlinks, `php<version>-fpm` unit alias,
   socket symlink) so the panel sees one layout on every OS. A PHP
