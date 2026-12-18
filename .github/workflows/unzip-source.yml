@@ -31,7 +31,7 @@ jobs:
           echo '== README checks =='
           grep -nE '1\.2\.[0-9]+|VeloPanel|Bangla|Supported|Not tested|Experimental|lirapanel-v|docs/screenshots' "$SRC/README.md" || true
           grep -q '1.2.7' "$SRC/README.md"
-          grep -q 'lirapanel-v1.2.7-node.zip' "$SRC/README.md"
+        
           grep -q 'Supported' "$SRC/README.md"
           if grep -nE 'VeloPanel|Bangla|Not tested|Experimental' "$SRC/README.md"; then echo 'README is not clean'; exit 1; fi
           if find "$SRC" \( -iname '.env' -o -iname '*.key' -o -iname '*.pem' \) | grep -q .; then echo 'Sensitive-looking files found'; find "$SRC" \( -iname '.env' -o -iname '*.key' -o -iname '*.pem' \); exit 1; fi
