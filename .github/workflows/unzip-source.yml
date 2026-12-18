@@ -1,0 +1,39 @@
+name: Unzip source (one-time)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/unzip-source.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect source zip contents
+        run: |
+          set -euo pipefail
+          ls -lh lirapanel-github-source-v1.2.7.zip
+          mkdir -p /tmp/src
+          unzip -q lirapanel-github-source-v1.2.7.zip -d /tmp/src
+          echo '== extracted tree (top) =='
+          find /tmp/src -maxdepth 2 | sort | head -n 100
+          echo '== total files =='
+          find /tmp/src -type f | wc -l
+          if [ -f /tmp/src/VERSION ]; then echo 'VERSION:'; cat /tmp/src/VERSION; echo; fi
+          echo '== CHANGELOG head =='
+          head -n 60 /tmp/src/CHANGELOG.md || true
+          echo '== README version/status/refs =='
+          grep -nE '1\.2\.[0-9]+|VeloPanel|Bangla|Supported|Not tested|Experimental|lirapanel-v|docs/screenshots' /tmp/src/README.md | head -n 100 || true
+          echo '== sensitive-looking files =='
+          find /tmp/src \( -iname '.env*' -o -iname '*.key' -o -iname '*.pem' -o -iname '*secret*' -o -iname '*credential*' \) | head -n 50 || true
+          echo '== large files >5MB =='
+          find /tmp/src -type f -size +5M -exec ls -lh {} \; || true
+          echo '== files differing from repo =='
+          (cd /tmp/src && find . -type f | sort) > /tmp/source-files.txt
+          while IFS= read -r f; do rel="${f#./}"; if [ ! -f "$rel" ]; then echo "NEW: $rel"; elif ! cmp -s "/tmp/src/$rel" "$rel"; then echo "DIFF: $rel"; fi; done < /tmp/source-files.txt | head -n 200
+          echo '== repo files not in source zip (kept) =='
+          git ls-files | while IFS= read -r f; do [ -f "/tmp/src/$f" ] || echo "ONLY-IN-REPO: $f"; done | head -n 100
