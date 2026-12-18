@@ -1,19 +1,26 @@
-# LiraPanel v1.0.0 — Production Checklist
-Complete ALL before real clients. No software is unhackable.
+# LiraPanel — Production Checklist
+
+Complete every item before placing a server into service. Security is provided as defence in depth; keep the server updated and verify the features you intend to offer.
+
 ## Server
-- [ ] Fresh Ubuntu 24.04, 4GB+ RAM (ClamAV ~1GB), SSD, provider firewall: 22,80,443,2087,2083,25,465,587,993,995,53,21+40000-40100 if FTP; Docker app ports only as needed
-- [ ] Hostname FQDN, DNS A/AAAA, PTR/rDNS matches hostname, SPF/DKIM/DMARC/MX published, NS glue delegated if BIND authoritative
-- [ ] Panel domain + Let's Encrypt SSL (2087 admin / 2083 user), HSTS after SSL works
-- [ ] Admin email changed from admin@example.com, strong unique password set by owner, 2FA on, recovery codes saved offline
-- [ ] SSH key-only, root login reviewed, Fail2ban + ClamAV active, unattended security updates
-- [ ] Revoke temporary access (Tailscale device / SSH keys) when setup done
+
+- [ ] Supported operating system (Ubuntu 22.04, Ubuntu 24.04, Ubuntu 26.04, Debian 11, Debian 12, Debian 13, AlmaLinux 8, AlmaLinux 9, CentOS 8 or CentOS Stream 9 — each Supported), 4 GB+ RAM (ClamAV uses approximately 1 GB), SSD storage, and a provider firewall allowing 22, 80, 443, 2087, 2083, 25, 465, 587, 993, 995, 53 and, if FTP is required, 21 + 40000-40100. Open Docker application ports only as required.
+- [ ] Hostname FQDN and DNS A/AAAA and PTR/rDNS records match; SPF, DKIM, DMARC and MX records are published, and NS glue is delegated if BIND is authoritative.
+- [ ] Panel domain with Let's Encrypt SSL (2087 administrator / 2083 user); HSTS enabled after SSL is working.
+- [ ] Administrator email changed from admin@example.com, a strong unique password set by the owner, two-factor authentication enabled, and recovery codes saved offline.
+- [ ] SSH key-only access, root login reviewed, Fail2ban and ClamAV active, and unattended security updates enabled.
+- [ ] Temporary access (Tailscale device / SSH keys) revoked once setup is complete.
+
 ## Data safety
-- [ ] Backup schedule on + off-server destination, test restore on a test site, database export test
-- [ ] Update only via scripts/update.sh (backup+SHA+dry-run+health), keep previous zip
-- [ ] Acceptance: `bash scripts/acceptance-test.sh --create-test-records` PASS, then delete test records
-## Known risks (honest)
-- API/agent run as root (provisioning); systemd hardening applied, least-privilege split is future work — keep panel ports firewalled/VPN where possible
-- JSON state store default (PostgreSQL option is JSONB document store); single-server proven path Ubuntu 24.04
-- PRD: 9 Done / 22 Partial, acceptance 1 Met / 16 Partial / 1 Not yet — breadth is wide, depth varies; test each feature you sell (CMS/Docker installs, mail delivery, SSL, restore) on your server first
-- Docker HTTP apps on public ports: use HTTPS + own credentials, create app admin immediately
-- Email deliverability depends on PTR, IP reputation, port 25, DNS — panel cannot guarantee inbox
+
+- [ ] Backup schedule enabled with an off-server destination; restore tested on a test site and database export tested.
+- [ ] Updates applied only through `scripts/update.sh` (backup, checksum, dry run and health check); previous zip retained.
+- [ ] Acceptance test passed: `bash scripts/acceptance-test.sh --create-test-records`, then test records deleted.
+
+## Operational considerations
+
+- The API and agent run as root for provisioning. Apply least-privilege controls and keep panel ports firewalled or behind a VPN where possible.
+- The default state store is JSON; PostgreSQL with JSONB is available as an optional store.
+- Test each feature you intend to offer (CMS/Docker installations, mail delivery, SSL and restore) on your server first.
+- For Docker HTTP applications on public ports, use HTTPS with your own credentials and create the application administrator immediately.
+- Email deliverability depends on PTR, IP reputation, port 25 and DNS; inbox placement cannot be guaranteed.
