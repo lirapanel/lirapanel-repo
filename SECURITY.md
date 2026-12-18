@@ -9,13 +9,11 @@ within 72 hours and coordinate disclosure.
 ## Supported versions
 | Version | Supported |
 |---------|-----------|
-| 1.0.0-rc5 (VPS test) | Pre-release — security fixes on main; test VPS only, not production |
-| < 1.0.0-rc5 | Unsupported pre-release — upgrade to the latest test release |
+| Latest release | Supported |
+| Earlier releases | Unsupported — upgrade to the latest release |
 
 ## Security model (summary)
-Full enforced-controls list, honest limits and the VPS checklist:
-`docs/SECURITY-HARDENING.md`. No software is unhackable; rc2 is a
-test-VPS release candidate, not production-ready.
+The full security controls list and VPS checklist are available in `docs/SECURITY-HARDENING.md`. Security is provided as defence in depth; keep the server updated and complete the production checklist before placing it into service.
 - Argon2id password hashing; bearer sessions; RBAC + tenant isolation.
 - Agents execute only typed, allowlisted commands — never arbitrary shell.
 - mTLS agent transport (v0.9.0, opt-in `--with-mtls`): separate
