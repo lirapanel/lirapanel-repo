@@ -1,0 +1,67 @@
+name: Unzip source (one-time)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/unzip-source.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract v1.2.7 source zip into repository root
+        run: |
+          set -euo pipefail
+          ls -lh lirapanel-github-source-v1.2.7.zip
+          mkdir -p /tmp/src
+          unzip -q lirapanel-github-source-v1.2.7.zip -d /tmp/src
+          SRC=/tmp/src
+          if [ -d /tmp/src/lirapanel-repo ]; then SRC=/tmp/src/lirapanel-repo; fi
+          echo "SRC=$SRC"
+          ls -la "$SRC"
+          find "$SRC" -type f | wc -l
+          if [ -f "$SRC/VERSION" ]; then echo 'VERSION:'; cat "$SRC/VERSION"; echo; grep -q '1.2.7' "$SRC/VERSION"; else echo 'No VERSION file'; fi
+          echo '== CHANGELOG head =='
+          head -n 60 "$SRC/CHANGELOG.md"
+          head -n 20 "$SRC/CHANGELOG.md" | grep -q '1.2.7'
+          echo '== README checks =='
+          grep -nE '1\.2\.[0-9]+|VeloPanel|Bangla|Supported|Not tested|Experimental|lirapanel-v|docs/screenshots' "$SRC/README.md" || true
+          grep -q '1.2.7' "$SRC/README.md"
+          grep -q 'lirapanel-v1.2.7-node.zip' "$SRC/README.md"
+          grep -q 'Supported' "$SRC/README.md"
+          if grep -nE 'VeloPanel|Bangla|Not tested|Experimental' "$SRC/README.md"; then echo 'README is not clean'; exit 1; fi
+          if find "$SRC" \( -iname '.env' -o -iname '*.key' -o -iname '*.pem' \) | grep -q .; then echo 'Sensitive-looking files found'; find "$SRC" \( -iname '.env' -o -iname '*.key' -o -iname '*.pem' \); exit 1; fi
+          echo '== large files >5MB =='
+          find "$SRC" -type f -size +5M -exec ls -lh {} \; || true
+          rsync -a --exclude '.git/' --exclude '.github/workflows/' "$SRC"/ ./
+          rm -f lirapanel-github-source-v1.2.7.zip
+          python3 - <<'PY'
+          import re, pathlib
+          p = pathlib.Path('CHANGELOG.md')
+          lines = p.read_text().splitlines()
+          seen = False
+          out = []
+          for line in lines:
+              if re.match(r'^##\s+', line):
+                  if not seen:
+                      line = re.sub(r'\(\d{4}-\d{2}-\d{2}\)', '(2026-12-18)', line)
+                      if '2026-12-18' not in line:
+                          line = line.rstrip() + ' (2026-12-18)'
+                      seen = True
+                  else:
+                      line = re.sub(r'\s*\(\d{4}-\d{2}-\d{2}\)', '', line)
+              out.append(line)
+          p.write_text('\n'.join(out) + '\n')
+          PY
+          head -n 20 CHANGELOG.md
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo 'No changes to commit'; exit 0; fi
+          git commit -m 'Update source to LiraPanel v1.2.7'
+          git push
