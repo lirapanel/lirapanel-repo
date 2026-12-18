@@ -30,7 +30,7 @@ infrastructure teams.
 
 The same panel ports are used on every supported operating system: administrator port 2087 and user/reseller port 2083. Fail2ban and ClamAV are enabled by default. UFW is used on Debian and Ubuntu, firewalld is used on AlmaLinux and CentOS, and SELinux is configured on Enterprise Linux. See `docs/OS-SUPPORT.md` for the full platform mapping and repository details. To preview the installation plan for a specific operating system, run `curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- --os-info` or `curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- --dry-run`.
 
-## Quick install (one command)
+## Quick installation
 
 On a fresh supported VPS, as root:
 
@@ -127,7 +127,7 @@ followed by explicit `--with-…` / `--without-…` flags. Full guide:
   via the docker CLI (arg arrays, never a shell); create with name/image/
   ports/env/restart policy, start/stop/restart/remove/logs. Safety:
   `no-new-privileges` + `--cap-drop ALL`; privileged, host-network and
-  bind mounts are not offered. clear "not installed" state otherwise.
+  bind mounts are not offered. Clear "not installed" state otherwise.
   Note: Docker port publishing bypasses UFW.
 - **Monitoring + alerts (v0.5.0)** — 1-minute metrics history (24h ring,
   persisted, chart), alert rules (CPU/RAM/disk thresholds, service down)
