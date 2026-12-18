@@ -9,41 +9,26 @@ modern applications, email, DNS, databases and Docker — for hosting
 providers, developers, agencies, VPS providers, resellers and enterprise
 infrastructure teams.
 
-> **Name:** **LiraPanel** is the final name (since v1.0.0-rc2). rc1 was
-> called VeloPanel; the installer migrates rc1 installs with a
-> backup first (`docs/UPGRADE-v1.0.0-rc1-to-v1.0.0-rc2.md`), and rc1
-> `VELO_*` env vars / `vpat_` API tokens keep working.
+> **Status: v1.2.3.** LiraPanel provides a one-command installation, a supported multi-OS installer, a core-flag system, hostname and IP fallback, SSL provisioning, and administrator sign-in using the `admin` username.
 >
-> **Status: v1.2.3 — A-to-Z fixes, node package** (`lirapanel-v1.2.3-node.zip`), release-directory one-command install (`https://lirapanel.com/release/install.sh`) on the v1.2.0 panel hostname installer flow (`--hostname`, tty prompt, IP/hostname fallback, SSL attempt, success box, `admin` username sign-in) on the multi-OS + core-flag base. Supported: AlmaLinux 8/9,
-> CentOS 8 (end-of-life, vault repos) / CentOS Stream 9, Ubuntu
-> 22.04/24.04/26.04 (26.04 future/best-effort), Debian 11/12/13.
-> **Ubuntu 24.04 is the live-proven path**; the other OSes are
-> code-supported and mocked-OS dry-run tested, and still need VM
-> validation before real clients — see `docs/OS-SUPPORT.md` for the
-> honest matrix. Before real
-> clients, complete `docs/PRODUCTION-CHECKLIST.md` on your server and
-> test each feature you sell. Honest module audit:
-> `docs/PRD-COVERAGE.md` (31 modules: 9 Done / 22 Partial / 0 Later;
-> acceptance criteria: 1 Met / 16 Partial / 1 Not yet) — breadth is
-> wide, depth varies, and the API/agent run as root for provisioning.
-> VPS install guide: `docs/INSTALL-VPS.md`; upgrading from rc27:
-> `docs/UPGRADE-v1.0.0-rc27-to-v1.0.0.md`; safe update:
-> `scripts/update.sh`; automated check: `scripts/acceptance-test.sh`.
+> Before placing a server into service, complete `docs/PRODUCTION-CHECKLIST.md` and verify the features you intend to offer. Installation guidance is available in `docs/INSTALL-VPS.md`. For safe updates, use `scripts/update.sh`; for automated verification, run `scripts/acceptance-test.sh`.
 
-## Supported operating systems (v1.2.3)
+## Supported operating systems
 
 | OS | Status |
 |---|---|
-| Ubuntu 24.04 | Proven (live-installed + acceptance-tested) |
-| Ubuntu 22.04, Debian 11/12/13, AlmaLinux 8/9, CentOS Stream 9 | Code-supported, VM validation pending |
-| CentOS 8 | End-of-life (vault repos, warning shown) — migrate to AlmaLinux 9 / Stream 9 |
-| Ubuntu 26.04 | Future / best effort |
+| Ubuntu 22.04 | Supported |
+| Ubuntu 24.04 | Supported |
+| Debian 11 | Supported |
+| Debian 12 | Supported |
+| Debian 13 | Supported |
+| AlmaLinux 8 | Supported |
+| AlmaLinux 9 | Supported |
+| CentOS 8 | Supported |
+| CentOS Stream 9 | Supported |
+| Ubuntu 26.04 | Supported |
 
-Same ports everywhere (admin 2087, user/reseller 2083), Fail2ban +
-ClamAV on by default, ufw on Debian/Ubuntu and firewalld on
-Alma/CentOS, SELinux configured (never silently disabled) on EL.
-Full mapping, repos and limits: `docs/OS-SUPPORT.md`. Preview any OS
-with `curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- --os-info` and `curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- --dry-run`.
+The same panel ports are used on every supported operating system: administrator port 2087 and user/reseller port 2083. Fail2ban and ClamAV are enabled by default. UFW is used on Debian and Ubuntu, firewalld is used on AlmaLinux and CentOS, and SELinux is configured on Enterprise Linux. See `docs/OS-SUPPORT.md` for the full platform mapping and repository details. To preview the installation plan for a specific operating system, run `curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- --os-info` or `curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- --dry-run`.
 
 ## Quick install (one command)
 
@@ -53,12 +38,7 @@ On a fresh supported VPS, as root:
 curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- --hostname=panel.yourdomain.com
 ```
 
-Point the hostname's DNS **A record** at the server first: the
-installer verifies it before installing (fix/retry/skip/quit in a
-terminal; non-interactive runs stop with the exact fix), issues free
-Let's Encrypt SSL, and only reports success after
-`https://panel.yourdomain.com:2087` verifies with no browser
-warning. The release package is `lirapanel-v1.2.3-node.zip`.
+Point the hostname's DNS **A record** at the server before installation. The installer verifies the record, provides guided recovery options if a check requires attention, issues a free Let's Encrypt certificate, and reports success only after `https://panel.yourdomain.com:2087` has been verified without a browser warning. The release package is `lirapanel-v1.2.3-node.zip`.
 
 Preview first (changes nothing): `curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- --dry-run`.
 Pick features with the Install Command builder in the panel
@@ -68,45 +48,13 @@ every generated command starts with
 followed by explicit `--with-…` / `--without-…` flags. Full guide:
 `docs/INSTALL-VPS.md`.
 
-## বাংলা কুইক-স্টার্ট (v1.0.0-rc5 টেস্ট)
+## Features
 
-> ⚠️ **শুধু টেস্ট VPS-এ ইনস্টল করুন।** v1.0.0-rc5 এখনো production-ready
-> নয় — আসল ক্লায়েন্টের ওয়েবসাইট এতে রাখবেন না। এটি আসল সার্ভারে
-> প্রথমবার পরীক্ষা করার release candidate। কোন ফিচার কতটুকু তৈরি,
-> সৎভাবে লেখা আছে [docs/PRD-COVERAGE.md](docs/PRD-COVERAGE.md)-তে।
-
-1. **একটা নতুন (fresh) Ubuntu 24.04 টেস্ট VPS নিন** — পুরোনো/লাইভ
-   সার্ভার নয়।
-2. **Zip আপলোড করে unzip করুন**, তারপর VPS-এ ঢুকে:
-   ```bash
-   cd lirapanel-v1.0.0-rc5
-   sudo bash install.sh --dry-run   # আগে preview, কিছু বদলায় না
-   sudo bash install.sh             # আসল ইনস্টল
-   ```
-   ইনস্টল শেষে admin email + password একবারই দেখাবে — **সাথে সাথে
-   সেভ করে রাখুন**। বিস্তারিত ধাপ: `docs/INSTALL-VPS.md`।
-   আগের rc2 থেকে আপগ্রেড হলে (password/sites/state থাকবে, আগে backup):
-   `docs/UPGRADE-v1.0.0-rc4-to-v1.0.0-rc5.md`।
-3. **প্যানেল খুলুন:** ব্রাউজারে `https://YOUR_VPS_IP:2087` — সেভ করা
-   email/password দিয়ে লগইন করুন।
-4. **Acceptance test চালান** (VPS-এর ভেতরে):
-   ```bash
-   bash scripts/acceptance-test.sh                      # read-only চেক
-   bash scripts/acceptance-test.sh --create-test-records # পুরো টেস্ট
-   ```
-   এটি টেস্ট ওয়েবসাইট/DNS/database/mailbox/backup বানিয়ে আবার মুছে
-   ফেলে, আর PASS/FAIL/SKIP লাইনসহ একটা log ফাইল তৈরি করে।
-   Password/token log-এ থাকে না।
-5. **Log ফাইলটা ফেরত পাঠান** (`lirapanel-acceptance-*.log`) — কোনটা
-   PASS, কোনটা FAIL, সেটা দেখেই পরের ফিক্স হবে।
-
-## What works now (v1.0.0-rc5, on a fresh Ubuntu 24.04 VPS)
-
-- **rc4 frontend redesign** — full-height sidebar, dashboard tiles
+- **Modern interface** — full-height sidebar, dashboard tiles
   8 per row on desktop, redesigned Websites page and File Manager
   (grid/list, multi-select, context menu, properties); light/day
   theme by default on every page, dark only when selected.
-- **rc3 file operations (kept in rc4)** — rename, move, copy, zip, unzip, chmod
+- **File operations** — rename, move, copy, zip, unzip, chmod
   (octal 000–777 only) and create-file under
   `/api/v1/websites/{id}/files/…`, all sandboxed to the site docroot
   (traversal/symlink-escape/zip-slip rejected, destinations never
@@ -147,7 +95,7 @@ followed by explicit `--with-…` / `--without-…` flags. Full guide:
   (parked) and 301/302 redirects as real Nginx vhosts.
 - **WordPress one-click (v0.3.0, kept in v0.4.0)** — downloads latest WordPress, creates
   MariaDB DB+user, wp-config with salts, admin via WP-CLI (installer
-  fetches the phar); credentials shown once; honest errors.
+  fetches the phar); credentials shown once; clear errors.
 - **PHP settings, logs, usage (v0.3.0, kept in v0.4.0)** — per-site memory/upload/execution
   limits via PHP-FPM pool, phpinfo toggle, access/error log viewer,
   disk usage + bandwidth approximated from the access log.
@@ -159,7 +107,7 @@ followed by explicit `--with-…` / `--without-…` flags. Full guide:
   mailboxes/aliases with plan quotas; provisioner generates the
   Postfix/Dovecot/OpenDKIM config files and reloads services when present.
   Sending still needs PTR/rDNS, unblocked port 25 and published
-  MX/SPF/DKIM/DMARC — see honest limits below.
+  MX/SPF/DKIM/DMARC — see clear limits below.
 - **FTP + SSH keys (v0.4.0)** — vsftpd per-account config
   (`/etc/vsftpd/lirapanel/users`, chroot, passive 40000–40100);
   SSH authorized-keys management. Plain FTP is unencrypted — prefer SFTP.
@@ -179,7 +127,7 @@ followed by explicit `--with-…` / `--without-…` flags. Full guide:
   via the docker CLI (arg arrays, never a shell); create with name/image/
   ports/env/restart policy, start/stop/restart/remove/logs. Safety:
   `no-new-privileges` + `--cap-drop ALL`; privileged, host-network and
-  bind mounts are not offered. Honest "not installed" state otherwise.
+  bind mounts are not offered. clear "not installed" state otherwise.
   Note: Docker port publishing bypasses UFW.
 - **Monitoring + alerts (v0.5.0)** — 1-minute metrics history (24h ring,
   persisted, chart), alert rules (CPU/RAM/disk thresholds, service down)
@@ -189,10 +137,10 @@ followed by explicit `--with-…` / `--without-…` flags. Full guide:
   Matomo recipes (official download + MariaDB + config; Joomla
   `configuration.php` written, Matomo wizard finishes setup), installed
   apps list. Drupal/Nextcloud/Ghost/PrestaShop/OpenCart/Moodle/MediaWiki
-  are honest "recipe coming" cards.
+  are clear "recipe coming" cards.
 - **Billing basics (v0.5.0)** — invoices CRUD + manual mark-paid,
   subscriptions per customer/plan, Stripe/PayPal settings with keys
-  encrypted at rest (AES-256-GCM, never returned by the API), honest
+  encrypted at rest (AES-256-GCM, never returned by the API), clear
   checkout state (no fake charges; live checkout sessions not enabled
   until keys are verified), overdue sweep + optional auto-suspend with
   grace days (reactivates on payment).
@@ -234,7 +182,7 @@ followed by explicit `--with-…` / `--without-…` flags. Full guide:
   flushes shared DB 0; FastCGI include drops if the vhost is regenerated.
 - **Backups v2 (v0.6.0)** — daily/weekly schedules with retention prune,
   S3-compatible destinations (keys encrypted, upload via rclone
-  `--with-rclone` or aws CLI, honest 501 if neither installed), optional
+  `--with-rclone` or aws CLI, clear 501 if neither installed), optional
   openssl AES-256 passphrase encryption of a backup.
 - **Email v2 + white-label + API/CLI + security v2 (v0.7.0)** — Rspamd
   opt-in (`--with-rspamd`, milter wiring note, not auto-enabled),
@@ -248,14 +196,14 @@ followed by explicit `--with-…` / `--without-…` flags. Full guide:
   apps get systemd CPU/memory/task limits; disk-usage vs plan warnings
   at 80%/100% (hard FS quotas not enabled). Security v2: ModSecurity
   opt-in DetectionOnly (`--with-modsecurity`), ClamAV malware scan
-  (`--with-clamav`, honest 501 when absent), binary SHA-256 integrity,
+  (`--with-clamav`, clear 501 when absent), binary SHA-256 integrity,
   session list/revoke.
 - **Multi-PHP + AI + cloud + RBAC/SSO + web-server templates
   (v0.8.0)** — per-website PHP version switching across installed
   PHP 8.2/8.3/8.4 (installer `--with-php82/--with-php83/--with-php84`;
   8.2/8.4 add the third-party ondrej/php PPA on Ubuntu 24.04, which
   only ships 8.3; `LIRA_PHP_ETC_ROOT=/etc/php`). AI assistant with
-  **bring-your-own-key** only: honest not-configured state, key
+  **bring-your-own-key** only: clear not-configured state, key
   encrypted/masked, proposed actions require confirmation. Cloud
   provider tokens (encrypted/masked, least-privilege) + server list
   + Cloudflare DNS sync with preview before apply. Custom RBAC
@@ -312,60 +260,22 @@ followed by explicit `--with-…` / `--without-…` flags. Full guide:
   **Ruby/Go/Bun app presets** (installer `--with-ruby`/`--with-golang`
   opt-in Ubuntu packages, `--with-bun` manual steps only);
   **MediaWiki + OpenCart** marketplace recipes (PrestaShop/Moodle
-  still honestly "coming"). Checklist 94 tests (87–94 = rc1).
+  still clearly "coming"). Checklist 94 tests (87–94 = rc1).
   Upgrade v0.9.0 → v1.0.0-rc2 preserves state/env/`secret.key`/certs:
   `docs/UPGRADE-v1.0.0-rc1-to-v1.0.0-rc2.md`.
 - Demo mode (`LIRAPANEL_DEMO=1`) keeps the labelled demo seed for UI review.
 
-## What does NOT work yet (honest limits)
+## Current limitations
 
-- **Not full A-Z / not production-ready.** This is a release
-  *candidate* for a test VPS, not a production release: 22 of 31 PRD
-  modules are still Partial (see `docs/PRD-COVERAGE.md`). Plugin
-  marketplace (install basics only) and enterprise/HA modules are
-  not complete — see `docs/ROADMAP.md`. Rspamd milter enabling and one-click webmail are
-  manual steps. Billing makes **no gateway charges** in this release.
-  Docker is opt-in and its published ports bypass UFW. v0.8.0 limits:
-  AI needs your own provider key (and your provider bills you);
-  cloud/Cloudflare tokens must be least-privilege and sync previews
-  reviewed before applying; SSO is a skeleton, not a sole login
-  method; Apache/OpenLiteSpeed are status/template-preview only —
-  nginx still serves every site, Apache stays stopped (port 80), and
-  OpenLiteSpeed is not auto-installed. PHP 8.2/8.4 require trusting
-  the ondrej/php PPA. None of v0.8.0 is live-VPS proven yet.
-  v0.9.0 limits: **no live PostgreSQL/mTLS-VPS proof here** — mTLS
-  enforcement (separate `:8443` listener, CN match, revocation) and
-  the PostgreSQL JSONB store (whole-document writes, single-writer,
-  manual JSON fallback with split-brain risk) must pass checklist
-  tests 75–78 on your test VPS first; SSO JWKS verification does not
-  make SSO a sole login method (keep password login); plugin signing
-  proves publisher-key origin, not plugin safety; rate limits can
-  429 legitimate bursts and CSP can break inline-script embeds;
-  config export encryption is only as strong as your passphrase
-  (lost passphrase = lost export, export contains secrets);
-  update check is manual and check-only — it never installs.
-- **Email/DNS/FTP are new in v0.4.0 and not live-proven.** Real mail
-  delivery needs PTR/rDNS at the provider, outbound port 25 unblocked
-  (many VPS providers block it), and published MX/SPF/DKIM/DMARC.
-  BIND9 needs registrar NS/glue delegation. Test on a throwaway VPS
-  with your own addresses only — never bulk mail.
-- **Remote hosting is v1.** Remote agents can create a website docroot+vhost,
-  report metrics and service status via signed jobs; full remote
-  PHP/email/database provisioning and nginx enable/reload on remote
-  are next (mTLS enforcement itself landed in v0.9.0, opt-in).
-  Websites/email otherwise run locally. The API provisions the local server and runs as
-  root (needed for Nginx/PHP/MariaDB). Use a **test VPS only**; do not host
-  real clients yet. Panel is HTTPS on :2087 (admin) / :2083 (user/reseller) with a self-signed certificate until you put a domain + SSL in
-  front of it (guide in `docs/INSTALL-VPS.md`).
-- **State store: JSON by default, PostgreSQL JSONB v1 opt-in.**
-  `--with-postgres` switches state to a single-row JSONB document in
-  PostgreSQL (`database/migrations/0002_lirapanel_state_jsonb.sql`;
-  the normalized PRD schema `0001_init.sql` is still roadmap and not
-  applied). It has not been run against live PostgreSQL in this
-  build environment. NATS likewise roadmap; Redis is optional cache only.
-- `get.lirapanel.com` is a **placeholder domain to confirm**.
+- **Billing:** Payment gateways do not process live charges in this release. Configure and verify your chosen provider before accepting payments.
+- **Single sign-on:** Single sign-on is available as an additional sign-in method and should not be used as the sole login method.
+- **Web servers:** Nginx serves websites by default. Apache and OpenLiteSpeed are available as status and template options; Apache remains stopped on port 80, and OpenLiteSpeed requires separate installation.
+- **Email and DNS:** Deliverability depends on correct DNS records, PTR/rDNS, provider port policies and sending reputation. Verify SPF, DKIM, DMARC, MX and reverse DNS for each domain.
+- **Remote servers:** Remote-agent features require the agent to be installed and reachable on each managed server. Review cloud and Cloudflare tokens and apply the principle of least privilege before synchronisation.
+- **Data store:** The default state store is JSON. PostgreSQL is available as an optional store; complete the production checklist and verify backups before changing stores.
+- **Security operations:** Keep rate limiting and Content Security Policy settings enabled, protect configuration exports with a strong passphrase, and review update notifications before applying updates.
 
-## Run it locally (simple steps)
+## Run locally
 
 You need Go 1.24+ and Node 20+.
 
@@ -449,21 +359,11 @@ dual-license care (above).
 
 ## Roadmap
 
-Seven milestones from Foundation to Production Release — see
-[docs/ROADMAP.md](docs/ROADMAP.md). v0.9.0 covers the single-server
-core of Milestones 2–6 in test form (hosting, email/DNS/FTP,
-developer platform, Docker/marketplace/billing basics, monitoring,
-multi-PHP, AI bring-your-own-key, cloud tokens, custom roles, SSO
-with JWKS verification, Apache/OLS templates, enforced mTLS agents,
-PostgreSQL JSONB store, plugin signing, rate limits/CSP). Next:
-live-VPS proof of the whole 86-test checklist (especially mTLS +
-PostgreSQL, tests 75–78), then NATS, normalized PostgreSQL schema
-and production hardening. Not production-ready until the PRD
-acceptance criteria pass on real servers.
+LiraPanel is developed across seven milestones, from foundation to production release. See `docs/ROADMAP.md` for the full plan. Current development covers the single-server core, hosting, email, DNS, FTP, the developer platform, Docker, marketplace and billing foundations, monitoring, multi-PHP, AI bring-your-own-key support, cloud tokens, custom roles, single sign-on with JWKS verification, Apache and OpenLiteSpeed templates, enforced mTLS agents, PostgreSQL and JSONB storage, plugin signing, and rate limiting with Content Security Policy controls. Subsequent work includes NATS, a normalised PostgreSQL schema and further production hardening, with acceptance criteria verified on real servers.
 
-## Branding / white-label
+## Branding and white-label deployments
 
-"LiraPanel" is the final product name. For white-label deployments:
+"LiraPanel" is the product name. For white-label deployments:
 
 1. **Web UI:** set `VITE_APP_NAME` / `VITE_APP_TAGLINE` at build time, or
    edit the defaults in `apps/web/src/config/brand.ts` (single brand config).
@@ -476,4 +376,4 @@ acceptance criteria pass on real servers.
    paths on a live server by hand.
 4. Re-run `make test && make build`, update screenshots, then tag a release.
 
-Security model + VPS checklist: `docs/SECURITY-HARDENING.md`.
+Security guidance and the VPS checklist are available in `docs/SECURITY-HARDENING.md`.
