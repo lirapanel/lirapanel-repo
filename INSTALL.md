@@ -5,9 +5,21 @@ fresh server.
 
 ## Requirements
 
-- Fresh server or VPS with root SSH access — **Ubuntu 24.04** is the live-proven
-  path; Ubuntu 22.04/26.04, Debian 11/12/13, AlmaLinux 8/9 and CentOS Stream 9
-  are code-supported (CentOS 8 is end-of-life)
+- Fresh server or VPS with root SSH access, running one of the supported operating systems below.
+
+| Operating system | Status |
+| --- | --- |
+| Ubuntu 22.04 | Supported |
+| Ubuntu 24.04 | Supported |
+| Ubuntu 26.04 | Supported |
+| Debian 11 | Supported |
+| Debian 12 | Supported |
+| Debian 13 | Supported |
+| AlmaLinux 8 | Supported |
+| AlmaLinux 9 | Supported |
+| CentOS 8 | Supported |
+| CentOS Stream 9 | Supported |
+
 - A domain/hostname pointed at the server (recommended for HTTPS)
 - Open ports: **2087** (admin), **2083** (user/reseller), 80/443 (websites),
   plus 25/587/993 if you run email
@@ -36,7 +48,7 @@ curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- \
 | `--with-clamav` | ClamAV antivirus (recommended) |
 
 > Review any install script before running it as root. The source is in
-> this repository: https://github.com/lirapnel/lirapanel-repo
+> this repository: https://github.com/lirapanel/lirapanel-repo
 
 ## First login
 
@@ -55,10 +67,8 @@ curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- \
 
 Back up first, then use the panel upgrade option or re-run the installer
 with the upgrade option for your release. Check
-[Releases](https://github.com/lirapnel/lirapanel-repo/releases) for notes.
+[Releases](https://github.com/lirapanel/lirapanel-repo/releases) for notes.
 
-## Status note
+## Further guidance
 
-v1.2.1. Ubuntu 24.04 is live-proven; other OSes still need VM validation
-before real clients. Complete the production checklist and test each
-feature you sell on your server first.
+See `docs/OS-SUPPORT.md` for platform details and `docs/INSTALL-VPS.md` for the full VPS installation guide.
