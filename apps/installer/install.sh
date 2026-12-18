@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# LiraPanel v1.2.7 installer — single-server (all-in-one) install.
+# LiraPanel v1.2.8 installer — single-server (all-in-one) install.
 # v1.2.0: --hostname=panel.example.com sets the panel hostname
 # (interactive /dev/tty prompt when missing on a terminal install,
 # server IP/hostname fallback when non-interactive), attempts free
@@ -22,7 +22,7 @@
 # Licensed AGPL-3.0-only — see LICENSE in the release folder.)
 #
 # Run this from inside the extracted release folder, as root:
-#   unzip lirapanel-v1.2.7-node.zip && cd lirapanel-v1.2.7
+#   unzip lirapanel-v1.2.8-node.zip && cd lirapanel-v1.2.8
 #   sudo bash install.sh --dry-run     # preview: prints steps, changes nothing
 #   sudo bash install.sh               # real install
 #
@@ -63,7 +63,7 @@
 # an existing CA is NEVER overwritten on upgrade).
 set -euo pipefail
 
-VERSION="1.2.7"
+VERSION="1.2.8"
 DRY_RUN=0
 FORCE=0
 OS_INFO=0
@@ -162,7 +162,7 @@ MTLS_FLAG_SET=0
 
 usage() {
   cat <<'EOF'
-LiraPanel v1.2.7 installer (single-server production)
+LiraPanel v1.2.8 installer (single-server production)
 
 Usage:
   sudo bash install.sh [options]
@@ -3858,12 +3858,32 @@ nginx_test_autofix() {
 }
 
 
+
+# Certbot validates --deploy-hook BEFORE issuing: the hook file must
+# exist and be executable at certbot invocation time, or certbot
+# aborts with "Unable to find deploy-hook command ... in the PATH"
+# (v1.2.7 bug: hook was only created after certbot succeeded, in
+# activate_panel_https). Create+chmod it before every certbot call;
+# if that fails, omit --deploy-hook entirely rather than fail SSL.
+CERTBOT_DEPLOY_HOOK="${CERTBOT_DEPLOY_HOOK:-/etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx}"
+ensure_certbot_deploy_hook() {
+  mkdir -p "$(dirname "$CERTBOT_DEPLOY_HOOK")" 2>/dev/null || return 1
+  printf '#!/bin/sh\nnginx -t && systemctl reload-or-restart nginx\n' > "$CERTBOT_DEPLOY_HOOK" 2>/dev/null || return 1
+  chmod 0755 "$CERTBOT_DEPLOY_HOOK" 2>/dev/null || return 1
+  [ -x "$CERTBOT_DEPLOY_HOOK" ]
+}
+certbot_hook_args() {
+  if ensure_certbot_deploy_hook; then
+    printf '%s' "--deploy-hook $CERTBOT_DEPLOY_HOOK"
+  else
+    printf '%s' ""
+  fi
+}
+
 # v1.2.7 cross-OS: certbot renewal, MAC contexts, stock default server.
 setup_certbot_renewal_and_mac() {
   if [ "$DRY_RUN" = "1" ]; then say "[dry-run] Would enable certbot renewal timer + deploy hook, SELinux/AppArmor allowances, neutralise stock default_server"; return 0; fi
-  mkdir -p /etc/letsencrypt/renewal-hooks/deploy 2>/dev/null || true
-  printf '#!/bin/sh\nnginx -t && systemctl reload-or-restart nginx\n' > /etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx 2>/dev/null || true
-  chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx 2>/dev/null || true
+  ensure_certbot_deploy_hook || true
   systemctl enable --now certbot-renew.timer 2>/dev/null || systemctl enable --now certbot.timer 2>/dev/null || true
   if command -v semanage >/dev/null 2>&1; then
     semanage fcontext -a -t cert_t '/etc/letsencrypt(/.*)?' 2>/dev/null || semanage fcontext -m -t cert_t '/etc/letsencrypt(/.*)?' 2>/dev/null || true
@@ -3987,12 +4007,21 @@ certbot_failure_no_retry() { # $1 = log file
 # the nginx ACME webroot vhost. Appends to LOG; returns certbot's
 # exit code.
 run_certbot_webroot() {
-  local host="$1" email_desc="$2" log="$3" rc=0
+  local host="$1" email_desc="$2" log="$3" rc=0 hook_args
+  hook_args="$(certbot_hook_args)"
   printf '\n=== certbot webroot attempt for %s ===\n' "$host" >> "$log"
-  # shellcheck disable=SC2086 # email_desc is one or two fixed words
+  # shellcheck disable=SC2086 # email_desc/hook_args are fixed words
   certbot certonly --webroot -w "$ACME_WEBROOT" -d "$host" \
-       --non-interactive --agree-tos --keep-until-expiring --cert-name "$host" --deploy-hook /etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx $email_desc \
+       --non-interactive --agree-tos --keep-until-expiring --cert-name "$host" $hook_args $email_desc \
        >> "$log" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ] && [ -n "$hook_args" ] && grep -qi 'deploy-hook' "$log"; then
+    printf '\n=== certbot webroot retry without deploy-hook for %s ===\n' "$host" >> "$log"
+    rc=0
+    # shellcheck disable=SC2086
+    certbot certonly --webroot -w "$ACME_WEBROOT" -d "$host" \
+         --non-interactive --agree-tos --keep-until-expiring --cert-name "$host" --disable-hook-validation $email_desc \
+         >> "$log" 2>&1 || rc=$?
+  fi
   return "$rc"
 }
 
@@ -4003,7 +4032,8 @@ run_certbot_webroot() {
 # This bypasses a broken nginx vhost/webroot, which is the usual
 # reason the webroot attempt fails on a fresh install.
 run_certbot_standalone() {
-  local host="$1" email_desc="$2" log="$3" rc=0
+  local host="$1" email_desc="$2" log="$3" rc=0 hook_args
+  hook_args="$(certbot_hook_args)"
   say "Certbot standalone fallback for $host: stopping nginx briefly so certbot can bind port 80 itself (nginx is restarted immediately afterwards, whatever happens)."
   printf '\n=== certbot standalone fallback for %s ===\n' "$host" >> "$log"
   if ! systemctl stop nginx >> "$log" 2>&1; then
@@ -4014,8 +4044,16 @@ run_certbot_standalone() {
   trap 'systemctl restart nginx >/dev/null 2>&1 || true' INT TERM
   # shellcheck disable=SC2086 # email_desc is one or two fixed words
   certbot certonly --standalone -d "$host" \
-       --non-interactive --agree-tos --keep-until-expiring --cert-name "$host" --deploy-hook /etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx $email_desc \
+       --non-interactive --agree-tos --keep-until-expiring --cert-name "$host" $hook_args $email_desc \
        >> "$log" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ] && [ -n "$hook_args" ] && grep -qi 'deploy-hook' "$log"; then
+    printf '\n=== certbot standalone retry without deploy-hook for %s ===\n' "$host" >> "$log"
+    rc=0
+    # shellcheck disable=SC2086
+    certbot certonly --standalone -d "$host" \
+         --non-interactive --agree-tos --keep-until-expiring --cert-name "$host" --disable-hook-validation $email_desc \
+         >> "$log" 2>&1 || rc=$?
+  fi
   trap - INT TERM
   if systemctl restart nginx >> "$log" 2>&1; then
     say "nginx restarted after the certbot standalone attempt."

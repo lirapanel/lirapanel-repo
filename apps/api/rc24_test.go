@@ -319,8 +319,8 @@ func TestRC24IPCleanupAndManualAdd(t *testing.T) {
 		}
 	}
 	code, out = do(t, h, "POST", "/api/v1/ips", admin,
-		`{"address":"93.184.216.34","label":"Extra public"}`)
-	if code != 201 || out["data"].(map[string]any)["address"] != "93.184.216.34" {
+		`{"address":"93.185.49.20","label":"Extra public"}`)
+	if code != 201 || out["data"].(map[string]any)["address"] != "93.185.49.20" {
 		t.Fatalf("manual add public: %d %v", code, out)
 	}
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # LiraPanel acceptance test — run this on your TEST VPS after installing
-# v1.2.7, then send the log file back.
+# v1.2.8, then send the log file back.
 # rc26 ports: admin HTTPS 2087 (default --panel-url), user/reseller
 # HTTPS 2083, plain HTTP 8080 redirects to 2087, 127.0.0.1:8081 is
 # the internal webmail bridge only. The panel cert may be self-signed,
@@ -32,7 +32,7 @@ SSL_DOMAIN=""
 
 usage() {
   cat <<'EOF'
-LiraPanel acceptance test (v1.2.7, production VPS)
+LiraPanel acceptance test (v1.2.8, production VPS)
 
 Usage: bash scripts/acceptance-test.sh [options]
 
@@ -429,9 +429,9 @@ if [ "$HTTP_CODE" = 200 ] && [ "$(jget "$BODY" status)" = "ok" ]; then
   PROV="$(jget "$BODY" provisioning)"
   pass "panel /health ok (version: ${VERSION:-unknown}, provisioning: ${PROV:-unknown}, store: $(jget "$BODY" store))"
   case "$VERSION" in
-    1.2.7) info "version is v1.2.7 as expected" ;;
+    1.2.8) info "version is v1.2.8 as expected" ;;
     "") info "health response carried no version field" ;;
-    *) info "note: panel reports version $VERSION (package should report 1.2.7)" ;;
+    *) info "note: panel reports version $VERSION (package should report 1.2.8)" ;;
   esac
 else
   fail "panel /health (HTTP $HTTP_CODE: $(err_msg)) — is the panel running at $PANEL_URL ?"

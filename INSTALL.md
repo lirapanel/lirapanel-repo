@@ -74,4 +74,4 @@ with the upgrade option for your release. Check
 
 ## Status
 
-LiraPanel v1.2.7 — Ubuntu, Debian, AlmaLinux and CentOS are all **Supported**.
+LiraPanel v1.2.8 — Ubuntu, Debian, AlmaLinux and CentOS are all **Supported**.

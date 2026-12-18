@@ -250,7 +250,11 @@ func (p *Provisioner) writePanelVhostRC6(ctx context.Context, host string, https
 	if !validDomain(host) {
 		return fmt.Errorf("invalid panel hostname %q (example: panel.example.com)", host)
 	}
-	if err := func() error { e:=os.MkdirAll(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"), 0o755); chmodDirs127(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge")); return e }(); err != nil {
+	if err := func() error {
+		e := os.MkdirAll(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"), 0o755)
+		chmodDirs127(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"))
+		return e
+	}(); err != nil {
 		return err
 	}
 	avail := filepath.Join(p.cfg.NginxAvailable, "lirapanel-panel-hostname.conf")
@@ -330,10 +334,13 @@ func (p *Provisioner) issuePanelSSLStandaloneRC6(ctx context.Context, host, emai
 			return "", fmt.Errorf("could not stop nginx for the standalone SSL fallback (port 80 must be free): %w", err)
 		}
 	}
-	out, err := p.run(ctx, "", p.cfg.CertbotBin, "certonly", "--standalone",
+	args := append([]string{"certonly", "--standalone",
 		"--preferred-challenges", "http", "-d", host,
 		"--non-interactive", "--agree-tos", "-m", email,
-		"--keep-until-expiring","--cert-name",host,"--deploy-hook","/etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx")
+		"--keep-until-expiring", "--cert-name", host}, certbotHookArgs()...)
+	out, err := runCertbotWithHookRetry(func(a []string) (string, error) {
+		return p.run(ctx, "", p.cfg.CertbotBin, a...)
+	}, args)
 	if rerr := restart(); rerr != nil {
 		if err != nil {
 			return out, fmt.Errorf("standalone certbot failed: %v; %w", err, rerr)
@@ -358,13 +365,20 @@ func (p *Provisioner) issuePanelSSLRC6(ctx context.Context, host, email string) 
 	if !validDomain(host) {
 		return "", fmt.Errorf("invalid panel hostname")
 	}
-	if err := func() error { e:=os.MkdirAll(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"), 0o755); chmodDirs127(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge")); return e }(); err != nil {
+	if err := func() error {
+		e := os.MkdirAll(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"), 0o755)
+		chmodDirs127(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"))
+		return e
+	}(); err != nil {
 		return "", err
 	}
-	out, err := p.run(ctx, "", p.cfg.CertbotBin, "certonly", "--webroot",
+	args := append([]string{"certonly", "--webroot",
 		"-w", acmeWebroot(), "-d", host,
 		"--non-interactive", "--agree-tos", "-m", email,
-		"--keep-until-expiring","--cert-name",host,"--deploy-hook","/etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx")
+		"--keep-until-expiring", "--cert-name", host}, certbotHookArgs()...)
+	out, err := runCertbotWithHookRetry(func(a []string) (string, error) {
+		return p.run(ctx, "", p.cfg.CertbotBin, a...)
+	}, args)
 	if err != nil {
 		webrootOut, webrootErr := out, err
 		if !panelSSLStandaloneWorthTrying(webrootOut, webrootErr) {

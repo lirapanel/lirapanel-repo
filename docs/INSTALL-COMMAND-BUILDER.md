@@ -80,7 +80,7 @@ curl -fsSL https://lirapanel.com/release/install.sh | sudo bash -s -- --with-doc
 default in that command.)
 
 
-## Operating systems (v1.2.7)
+## Operating systems (v1.2.8)
 
 The generated command is the same on every supported OS — the
 installer detects the OS from /etc/os-release and maps packages,

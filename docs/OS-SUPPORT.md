@@ -1,4 +1,4 @@
-# LiraPanel v1.2.7 — Operating System Support
+# LiraPanel v1.2.8 — Operating System Support
 
 LiraPanel is free and open source (AGPL-3.0). Security is a priority —
 Fail2ban and ClamAV are on by default, SELinux/AppArmor are never

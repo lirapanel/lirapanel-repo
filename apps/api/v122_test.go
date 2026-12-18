@@ -36,7 +36,7 @@ func TestV122BrandingReportsPanelVersion(t *testing.T) {
 	if data["panel_version"] != version {
 		t.Fatalf("branding panel_version = %v, want %q", data["panel_version"], version)
 	}
-	if version != "1.2.7" {
-		t.Fatalf("version = %q, want 1.2.7", version)
+	if version != "1.2.8" {
+		t.Fatalf("version = %q, want 1.2.8", version)
 	}
 }

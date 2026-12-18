@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# LiraPanel v1.2.7 installer hostname test (dry-run only, mocked OS).
+# LiraPanel v1.2.8 installer hostname test (dry-run only, mocked OS).
 #
 # Verifies: --hostname=HOST and --hostname HOST, normalisation,
 # invalid-hostname refusal, IP hostname handling, non-interactive
@@ -74,7 +74,7 @@ check "box webmail url" "$D" "WebMail URL:  https://panel.example.com:2083/webma
 check "box mock password" "$D" "Password:     <mock-password:"
 check "box more-info" "$D" "More info or Troubleshooting visit https://lirapanel.com"
 checknt "box no old credit" "$D" "Thank you for choosing LiraPanel"
-check "box version" "$D" "LiraPanel v1.2.7 installed successfully"
+check "box version" "$D" "LiraPanel v1.2.8 installed successfully"
 check "box ssl verified" "$D" "SSL: Let's Encrypt active and verified — no browser warning."
 check "dns preflight ok" "$D" "DNS check OK: panel.example.com -> 203.0.113.10"
 
@@ -263,7 +263,10 @@ fi
   printf 'warn() { printf "WARNING: %%s\\n" "$*" >&2; }\n'
   printf 'ACME_WEBROOT=/var/www/lirapanel-acme\n'
   printf 'systemctl() { printf "systemctl %%s\\n" "$*" >> "$CALLS"; if [ "$1" = "stop" ]; then return "${STOP_RC:-0}"; fi; return 0; }\n'
-  printf 'certbot() { printf "certbot %%s\\n" "$*" >> "$CALLS"; printf "fake certbot output\\n"; return "${CERTBOT_RC:-0}"; }\n'
+  printf 'CERTBOT_DEPLOY_HOOK=%s/renewal-hooks/deploy/lirapanel-reload-nginx\n' "$TMP"
+  printf 'certbot() { printf "certbot %%s\\n" "$*" >> "$CALLS"; case " $* " in *" --deploy-hook "*) [ -x "$CERTBOT_DEPLOY_HOOK" ] || { printf "Unable to find deploy-hook command\\n"; return 1; };; esac; if [ "${CERTBOT_HOOK_FAIL:-0}" = "1" ]; then case " $* " in *" --deploy-hook "*) printf "Unable to find deploy-hook command\\n"; return 1;; esac; fi; printf "fake certbot output\\n"; return "${CERTBOT_RC:-0}"; }\n'
+  awk '/^ensure_certbot_deploy_hook\(\)/,/^}/' "$INSTALL_SH"
+  awk '/^certbot_hook_args\(\)/,/^}/' "$INSTALL_SH"
   awk '/^certbot_failure_no_retry\(\)/,/^}/' "$INSTALL_SH"
   awk '/^run_certbot_webroot\(\)/,/^}/' "$INSTALL_SH"
   awk '/^run_certbot_standalone\(\)/,/^}/' "$INSTALL_SH"
@@ -277,7 +280,7 @@ check "standalone success rc" "$TMP/standalone_ok.txt" "rc=0"
 check "standalone nginx restarted msg" "$TMP/standalone_ok.txt" "nginx restarted after the certbot standalone attempt"
 SEQ="$(tr '\n' ';' < "$CALLS")"
 case "$SEQ" in
-  "systemctl stop nginx;certbot certonly --standalone -d panel.example.com --non-interactive --agree-tos --keep-until-expiring --cert-name panel.example.com --deploy-hook /etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx --register-unsafely-without-email;systemctl restart nginx;")
+  "systemctl stop nginx;certbot certonly --standalone -d panel.example.com --non-interactive --agree-tos --keep-until-expiring --cert-name panel.example.com --deploy-hook $TMP/renewal-hooks/deploy/lirapanel-reload-nginx --register-unsafely-without-email;systemctl restart nginx;")
     ok "standalone order stop->certbot->restart" ;;
   *) bad "standalone order stop->certbot->restart (got: $SEQ)" ;;
 esac
@@ -314,6 +317,14 @@ if bash -c '. "$1"; certbot_failure_no_retry "$2"' _ "$TMP/certbot-helpers.sh" "
 else
   ok "standalone retry allowed on unauthorized/webroot failure"
 fi
+
+CALLS="$TMP/calls_hookretry.txt"; : > "$CALLS"
+CALLS="$CALLS" CERTBOT_HOOK_FAIL=1 bash -c \
+  '. "$1"; run_certbot_webroot panel.example.com --register-unsafely-without-email "$2"; echo "rc=$?"' \
+  _ "$TMP/certbot-helpers.sh" "$TMP/certbot_hookretry.log" > "$TMP/hookretry.txt" 2>&1
+check "deploy-hook error retries without hook" "$TMP/hookretry.txt" "rc=0"
+check "retry uses disable-hook-validation" "$CALLS" "--disable-hook-validation"
+if [ -x "$TMP/renewal-hooks/deploy/lirapanel-reload-nginx" ]; then ok "deploy hook created executable before certbot"; else bad "deploy hook created executable before certbot"; fi
 
 printf '\nInstaller hostname: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" = "0" ]

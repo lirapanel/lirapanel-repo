@@ -22,11 +22,11 @@ export const brand = {
   // or login branding. Edition stays available for Settings/About.
   subtitle: "Web Control",
   edition: "Community",
-  version: "1.2.7",
+  version: "1.2.8",
   milestone: "Stable release",
 };
 
-/** Accept an API-reported panel version ("1.2.7", "v1.2.7") only when
+/** Accept an API-reported panel version ("1.2.8", "v1.2.8") only when
  *  it is a plain x.y.z release; anything else (missing, "not
  *  reported", a dev build string) falls back to brand.version so the
  *  UI always shows one consistent version. */

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# LiraPanel v1.2.7 simulated-fresh-install test (dry-run only).
+# LiraPanel v1.2.8 simulated-fresh-install test (dry-run only).
 #
 # Covers the fresh-manual-install failures: nginx installed+enabled
 # but NOT active yet (plain `systemctl reload nginx` fails on an
@@ -58,7 +58,7 @@ for os in ubuntu alma; do
   check "$os box more-info" "$TMP/$os.txt" "More info or Troubleshooting visit https://lirapanel.com"
   checknt "$os box no old credit" "$TMP/$os.txt" "Thank you for choosing LiraPanel"
 done
-check "ubuntu box success title" "$TMP/ubuntu.txt" "LiraPanel v1.2.7 installed successfully"
+check "ubuntu box success title" "$TMP/ubuntu.txt" "LiraPanel v1.2.8 installed successfully"
 check "ubuntu box ssl verified" "$TMP/ubuntu.txt" "SSL: Let's Encrypt active and verified — no browser warning."
 check "ubuntu dns preflight ok" "$TMP/ubuntu.txt" "DNS check OK: panel.example.com -> 203.0.113.10"
 check "alma box ssl failed title" "$TMP/alma.txt" "panel SSL FAILED — NOT complete"
@@ -96,7 +96,7 @@ echo "exit=$?" >> "$TMP/badmail.txt"
 check "invalid admin email refused" "$TMP/badmail.txt" "exit=2"
 
 # Final package name: lirapanel-v<version>-node.zip.
-check "installer header node package" "$INSTALL_SH" "lirapanel-v1.2.7-node.zip"
+check "installer header node package" "$INSTALL_SH" "lirapanel-v1.2.8-node.zip"
 if [ -f "$HERE/package-release.py" ]; then
   check "package-release node zip" "$HERE/package-release.py" 'lirapanel-v{VERSION}-node.zip'
   checknt "package-release no vps zip" "$HERE/package-release.py" "-vps.zip"
@@ -110,10 +110,10 @@ fi
 if [ -f "$RELEASE_SH" ]; then
   LIRAPANEL_DRY_RUN=1 bash "$RELEASE_SH" > "$TMP/rel-default.txt" 2>&1
   echo "exit=$?" >> "$TMP/rel-default.txt"
-  check "release default v1.2.7 node" "$TMP/rel-default.txt" \
-    "primary:  https://lirapanel.com/release/lirapanel-v1.2.7-node.zip"
+  check "release default v1.2.8 node" "$TMP/rel-default.txt" \
+    "primary:  https://lirapanel.com/release/lirapanel-v1.2.8-node.zip"
   check "release fallback node" "$TMP/rel-default.txt" \
-    "fallback: https://github.com/lirapanel/lirapanel-repo/releases/download/v1.2.7/lirapanel-v1.2.7-node.zip"
+    "fallback: https://github.com/lirapanel/lirapanel-repo/releases/download/v1.2.8/lirapanel-v1.2.8-node.zip"
   LIRAPANEL_DRY_RUN=1 LIRAPANEL_VERSION=v1.2.1 bash "$RELEASE_SH" > "$TMP/rel-old.txt" 2>&1
   check "release pin v1.2.1 keeps vps name" "$TMP/rel-old.txt" \
     "primary:  https://lirapanel.com/release/lirapanel-v1.2.1-vps.zip"
@@ -130,7 +130,7 @@ if [ -f "$RELEASE_SH" ]; then
     runuser -u nobody -- env LIRAPANEL_DRY_RUN=1 bash "$TMP/release-install.sh" \
       > "$TMP/rel-nobody.txt" 2>&1
     echo "exit=$?" >> "$TMP/rel-nobody.txt"
-    check "release dry-run without root" "$TMP/rel-nobody.txt" "lirapanel-v1.2.7-node.zip"
+    check "release dry-run without root" "$TMP/rel-nobody.txt" "lirapanel-v1.2.8-node.zip"
     check "release dry-run nobody exit 0" "$TMP/rel-nobody.txt" "exit=0"
   else
     printf 'SKIP release non-root dry-run (runuser/nobody not available)\n'

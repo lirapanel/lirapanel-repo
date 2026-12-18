@@ -17,7 +17,7 @@ No licence fees. No lock-in. No phone-home. Your server, your data, your control
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=for-the-badge)](LICENSE)
 [![GitHub](https://img.shields.io/badge/GitHub-lirapanel%2Flirapanel--repo-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/lirapanel/lirapanel-repo)
 
-[![Version](https://img.shields.io/badge/version-1.2.7-0E7C86?style=flat-square)](https://lirapanel.com/release/)
+[![Version](https://img.shields.io/badge/version-1.2.8-0E7C86?style=flat-square)](https://lirapanel.com/release/)
 [![Multi-OS](https://img.shields.io/badge/OS-Ubuntu%20%7C%20Debian%20%7C%20AlmaLinux%20%7C%20CentOS-334155?style=flat-square)](#supported-operating-systems)
 [![Security](https://img.shields.io/badge/Security-Fail2ban%20%2B%20ClamAV%20%2B%202FA-B91C1C?style=flat-square)](#security-built-in-not-bolted-on)
 [![Languages](https://img.shields.io/badge/Languages-50%2B-7C3AED?style=flat-square)](#features)

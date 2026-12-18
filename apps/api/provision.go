@@ -586,12 +586,17 @@ func (p *Provisioner) IssueSSL(ctx context.Context, domain, email string) (strin
 	if err := p.checkDNSCtx(ctx, domain); err != nil {
 		return "", err
 	}
-	out, err := p.run(ctx, "", p.cfg.CertbotBin, "--nginx", "-d", domain, "-d", "www."+domain,
-		"--non-interactive", "--agree-tos", "-m", email, "--redirect","--cert-name",domain,"--deploy-hook","/etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx")
+	runCertbot := func(args []string) (string, error) {
+		return p.run(ctx, "", p.cfg.CertbotBin, args...)
+	}
+	args := append([]string{"--nginx", "-d", domain, "-d", "www." + domain,
+		"--non-interactive", "--agree-tos", "-m", email, "--redirect", "--cert-name", domain}, certbotHookArgs()...)
+	out, err := runCertbotWithHookRetry(runCertbot, args)
 	if err != nil {
 		// www may not resolve; retry apex only.
-		out2, err2 := p.run(ctx, "", p.cfg.CertbotBin, "--nginx", "-d", domain,
-			"--non-interactive", "--agree-tos", "-m", email, "--redirect","--cert-name",domain,"--deploy-hook","/etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx")
+		args2 := append([]string{"--nginx", "-d", domain,
+			"--non-interactive", "--agree-tos", "-m", email, "--redirect", "--cert-name", domain}, certbotHookArgs()...)
+		out2, err2 := runCertbotWithHookRetry(runCertbot, args2)
 		if err2 != nil {
 			return out + out2, fmt.Errorf("certbot failed: %w", err2)
 		}

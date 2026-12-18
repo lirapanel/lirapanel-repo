@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# LiraPanel v1.2.7 uninstaller.
+# LiraPanel v1.2.8 uninstaller.
 # LiraPanel is the final name; licensed AGPL-3.0-only.
 #
 #   sudo bash uninstall.sh --dry-run   # preview: prints steps, changes nothing
@@ -41,7 +41,7 @@ REMOVE_SERVICE_PACKAGES=0
 
 usage() {
   cat <<'EOF'
-LiraPanel v1.2.7 uninstaller
+LiraPanel v1.2.8 uninstaller
 
 Usage:
   sudo bash uninstall.sh [options]

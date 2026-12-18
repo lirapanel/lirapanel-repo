@@ -272,12 +272,16 @@ var rc23Certbot = func(ctx context.Context, a *app, host string) error {
 	if a.prov == nil {
 		return fmt.Errorf("demo mode")
 	}
-	if err := func() error { e:=os.MkdirAll(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"), 0o755); chmodDirs127(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge")); return e }(); err != nil {
+	if err := func() error {
+		e := os.MkdirAll(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"), 0o755)
+		chmodDirs127(filepath.Join(acmeWebroot(), ".well-known", "acme-challenge"))
+		return e
+	}(); err != nil {
 		return err
 	}
 	email := a.store.Setting("panel_ssl_email")
-	args := []string{"certonly", "--webroot", "-w", acmeWebroot(), "-d", host,
-		"--non-interactive", "--agree-tos", "--keep-until-expiring","--cert-name",host,"--deploy-hook","/etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx"}
+	args := append([]string{"certonly", "--webroot", "-w", acmeWebroot(), "-d", host,
+		"--non-interactive", "--agree-tos", "--keep-until-expiring", "--cert-name", host}, certbotHookArgs()...)
 	if email != "" {
 		args = append(args, "-m", email)
 	} else {
@@ -285,7 +289,9 @@ var rc23Certbot = func(ctx context.Context, a *app, host string) error {
 	}
 	cctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	_, err := rc8RunOutput(cctx, "", a.prov.cfg.CertbotBin, args...)
+	_, err := runCertbotWithHookRetry(func(aa []string) (string, error) {
+		return rc8RunOutput(cctx, "", a.prov.cfg.CertbotBin, aa...)
+	}, args)
 	return err
 }
 

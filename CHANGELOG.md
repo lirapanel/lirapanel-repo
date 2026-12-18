@@ -1,6 +1,20 @@
 # Changelog
 
-## v1.2.7 — 2026-12-18 — Cross-OS SSL/nginx compatibility fix
+## v1.2.8 — 2026-12-18 — Certbot deploy-hook SSL fix
+- Fixed panel SSL failing on fresh installs with certbot's
+  "Unable to find deploy-hook command
+  /etc/letsencrypt/renewal-hooks/deploy/lirapanel-reload-nginx in
+  the PATH": the hook file was only created after certbot
+  succeeded, but certbot validates it before issuing. The
+  installer and the panel API now create the hook executable
+  before every certbot call (webroot, standalone, website SSL,
+  panel domain SSL, Docker app HTTPS), omit --deploy-hook if the
+  hook cannot be created, and retry once without the hook
+  (--disable-hook-validation) on a hook validation error.
+- Version bumped to 1.2.8 everywhere; package
+  `lirapanel-v1.2.8-node.zip`.
+
+## v1.2.7 — Cross-OS SSL/nginx compatibility fix
 - AlmaLinux 9 ships nginx 1.20, which rejects the standalone
   http2 directive (unknown directive, added in nginx 1.25.1) and
   failed the panel hostname HTTPS vhost. The installer and the

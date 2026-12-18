@@ -520,8 +520,11 @@ func (p *Provisioner) IssuePanelSSL(ctx context.Context, hostname, email string)
 	if err := p.checkDNS(hostname); err != nil {
 		return "", err
 	}
-	out, err := p.run(ctx, "", p.cfg.CertbotBin, "--nginx", "-d", hostname,
-		"--non-interactive", "--agree-tos", "-m", email, "--redirect")
+	args := append([]string{"--nginx", "-d", hostname,
+		"--non-interactive", "--agree-tos", "-m", email, "--redirect", "--cert-name", hostname}, certbotHookArgs()...)
+	out, err := runCertbotWithHookRetry(func(a []string) (string, error) {
+		return p.run(ctx, "", p.cfg.CertbotBin, a...)
+	}, args)
 	if err != nil {
 		return out, fmt.Errorf("certbot failed for panel hostname %s: %w", hostname, err)
 	}

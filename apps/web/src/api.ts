@@ -905,7 +905,7 @@ export const demoOverview: Overview = {
   source: "demo-fallback",
 };
 export const demoServers: Server[] = [
-  { id: "srv_local", name: "this-server (demo)", hostname: "vps.demo.lirapanel.local", ip: "203.0.113.10", os: "Ubuntu 24.04 LTS", region: "Local (demo)", status: "online", agent_version: "1.2.7", cpu_percent: 24, memory_percent: 46, disk_percent: 38, uptime_seconds: 864000 },
+  { id: "srv_local", name: "this-server (demo)", hostname: "vps.demo.lirapanel.local", ip: "203.0.113.10", os: "Ubuntu 24.04 LTS", region: "Local (demo)", status: "online", agent_version: "1.2.8", cpu_percent: 24, memory_percent: 46, disk_percent: 38, uptime_seconds: 864000 },
 ];
 export const demoWebsites: Website[] = [
   { id: "web_1", server_id: "srv_local", domain: "demo-shop.example.com", php_version: "8.3", status: "active", ssl: true, disk_mb: 1240, wordpress: true, owner_id: "usr_customer" },
